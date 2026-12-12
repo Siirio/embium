@@ -1,7 +1,6 @@
 package org.embeddedt.embeddium.gui;
 
 import com.google.common.collect.Multimap;
-import com.mojang.blaze3d.systems.RenderSystem;
 import me.jellysquid.mods.sodium.client.SodiumClientMod;
 import me.jellysquid.mods.sodium.client.data.fingerprint.HashedFingerprint;
 import me.jellysquid.mods.sodium.client.gui.SodiumGameOptions;
@@ -15,15 +14,12 @@ import me.jellysquid.mods.sodium.client.gui.options.OptionPage;
 import me.jellysquid.mods.sodium.client.gui.options.storage.OptionStorage;
 import me.jellysquid.mods.sodium.client.gui.widgets.FlatButtonWidget;
 import me.jellysquid.mods.sodium.client.util.Dim2i;
-import net.caffeinemc.mods.sodium.api.util.ColorARGB;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.VideoSettingsScreen;
-import net.minecraft.client.renderer.texture.SimpleTexture;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import org.embeddedt.embeddium.client.gui.options.OptionIdentifier;
 import org.embeddedt.embeddium.gui.frame.AbstractFrame;
 import org.embeddedt.embeddium.gui.frame.BasicFrame;
@@ -33,7 +29,6 @@ import org.embeddedt.embeddium.gui.frame.components.SearchTextFieldModel;
 import org.embeddedt.embeddium.gui.frame.tab.Tab;
 import org.embeddedt.embeddium.gui.frame.tab.TabFrame;
 import org.embeddedt.embeddium.gui.screen.PromptScreen;
-import org.embeddedt.embeddium.gui.theme.DefaultColors;
 import org.embeddedt.embeddium.render.ShaderModBridge;
 import org.embeddedt.embeddium.util.PlatformUtil;
 import org.jetbrains.annotations.Nullable;
@@ -50,9 +45,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
 public class EmbeddiumVideoOptionsScreen extends Screen {
-    private static final ResourceLocation LOGO_LOCATION = new ResourceLocation(SodiumClientMod.MODID, "textures/embeddium/gui/logo_transparent.png");
-    private static final int LOGO_SIZE = 256;
-
     private static final AtomicReference<Component> tabFrameSelectedTab = new AtomicReference<>(null);
     private final AtomicReference<Integer> tabFrameScrollBarOffset = new AtomicReference<>(0);
     private final AtomicReference<Integer> optionPageScrollBarOffset = new AtomicReference<>(0);
@@ -63,7 +55,6 @@ public class EmbeddiumVideoOptionsScreen extends Screen {
     private FlatButtonWidget applyButton, closeButton, undoButton;
     private FlatButtonWidget donateButton, hideDonateButton;
 
-    private Dim2i logoDim;
 
     private boolean hasPendingChanges;
 
@@ -73,11 +64,10 @@ public class EmbeddiumVideoOptionsScreen extends Screen {
     private boolean firstInit = true;
 
     public EmbeddiumVideoOptionsScreen(Screen prev, List<OptionPage> pages) {
-        super(Component.literal("Emberbium Options"));
+        super(Component.literal("Embium Options"));
         this.prevScreen = prev;
         this.pages.addAll(pages);
         this.searchTextModel = new SearchTextFieldModel(this.pages, this);
-        registerTextures();
     }
 
     private void checkPromptTimers() {
@@ -136,10 +126,6 @@ public class EmbeddiumVideoOptionsScreen extends Screen {
     }
 
 
-    private void registerTextures() {
-        Minecraft.getInstance().textureManager.register(LOGO_LOCATION, new SimpleTexture(LOGO_LOCATION));
-    }
-
 
     public void rebuildUI() {
         // Remember if the search bar was previously focused since we'll lose that information after recreating
@@ -189,9 +175,6 @@ public class EmbeddiumVideoOptionsScreen extends Screen {
 
         Dim2i donateButtonDim = new Dim2i(tabFrameDim.getLimitX() - 32 - donationTextWidth, tabFrameDim.y() - 26, 10 + donationTextWidth, 20);
         Dim2i hideDonateButtonDim = new Dim2i(tabFrameDim.getLimitX() - 20, tabFrameDim.y() - 26, 20, 20);
-
-        int logoSizeOnScreen = 20;
-        this.logoDim = new Dim2i(tabFrameDim.x(), tabFrameDim.getLimitY() + 25 - logoSizeOnScreen, logoSizeOnScreen, logoSizeOnScreen);
 
         this.undoButton = new FlatButtonWidget(undoButtonDim, Component.translatable("sodium.options.buttons.undo"), this::undoChanges);
         this.applyButton = new FlatButtonWidget(applyButtonDim, Component.translatable("sodium.options.buttons.apply"), this::applyChanges);
@@ -284,24 +267,6 @@ public class EmbeddiumVideoOptionsScreen extends Screen {
                 .addChild(dim -> this.undoButton)
                 .addChild(dim -> this.applyButton)
                 .addChild(dim -> this.closeButton);
-    }
-
-    @Override
-    public void renderBackground(GuiGraphics gfx) {
-        super.renderBackground(gfx);
-
-        // Render watermarks
-        gfx.setColor(ColorARGB.unpackRed(DefaultColors.ELEMENT_ACTIVATED) / 255f, ColorARGB.unpackGreen(DefaultColors.ELEMENT_ACTIVATED) / 255f, ColorARGB.unpackBlue(DefaultColors.ELEMENT_ACTIVATED) / 255f, 0.8F);
-        RenderSystem.disableDepthTest();
-        RenderSystem.depthMask(false);
-        RenderSystem.enableBlend();
-        RenderSystem.blendFunc(770, 1);
-        gfx.blit(LOGO_LOCATION, this.logoDim.x(), this.logoDim.y(), this.logoDim.width(), this.logoDim.height(), 0.0F, 0.0F, LOGO_SIZE, LOGO_SIZE, LOGO_SIZE, LOGO_SIZE);
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.disableBlend();
-        RenderSystem.depthMask(true);
-        RenderSystem.enableDepthTest();
-        gfx.setColor(1.0F, 1.0F, 1.0F, 1.0F);
     }
 
     @Override

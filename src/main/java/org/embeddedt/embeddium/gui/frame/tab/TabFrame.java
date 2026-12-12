@@ -54,7 +54,7 @@ public class TabFrame extends AbstractFrame {
         this.tabSectionScrollBarOffset = tabSectionScrollBarOffset;
 
         if (this.tabSectionSelectedTab.get() != null) {
-            this.selectedTab = this.tabs.values().stream().filter(tab -> tab.title().getString().equals(this.tabSectionSelectedTab.get().getString())).findAny().orElse(null);
+            this.selectedTab = this.tabs.values().stream().filter(tab -> tab.title().equals(this.tabSectionSelectedTab.get())).findAny().orElse(null);
         }
 
         this.buildFrame();

@@ -1,5 +1,8 @@
 package me.jellysquid.mods.sodium.client.render.chunk.compile.pipeline;
 
+import me.jellysquid.mods.sodium.client.SodiumClientMod;
+import net.minecraft.world.level.block.LeavesBlock;
+import org.embeddedt.embeddium.extras.leaves.LeafCulling;
 import it.unimi.dsi.fastutil.objects.Object2ByteLinkedOpenHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -19,7 +22,10 @@ public class BlockOcclusionCache {
     private final CachedOcclusionShapeTest cachedTest = new CachedOcclusionShapeTest();
     private final BlockPos.MutableBlockPos cpos = new BlockPos.MutableBlockPos();
 
+    private final LeafCulling.Quality leafCulling;
+
     public BlockOcclusionCache() {
+        this.leafCulling = SodiumClientMod.options().performance.leafCulling;
         this.map = new Object2ByteLinkedOpenHashMap<>(2048, 0.5F);
         this.map.defaultReturnValue(UNCACHED_VALUE);
     }
@@ -36,6 +42,11 @@ public class BlockOcclusionCache {
         adjPos.set(pos.getX() + facing.getStepX(), pos.getY() + facing.getStepY(), pos.getZ() + facing.getStepZ());
 
         BlockState adjState = view.getBlockState(adjPos);
+
+        if (this.leafCulling != LeafCulling.Quality.NONE && selfState.getBlock() instanceof LeavesBlock
+                && LeafCulling.hidesFace(view, pos, facing, adjPos, adjState, this.leafCulling)) {
+            return false;
+        }
 
         if (selfState.skipRendering(adjState, facing) || (adjState.hidesNeighborFace(view, adjPos, selfState, facing.getOpposite()) && selfState.supportsExternalFaceHiding())) {
             // Explicitly asked to skip rendering this face

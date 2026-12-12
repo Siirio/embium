@@ -1,24 +1,25 @@
 modLoader="javafml"
 loaderVersion="[47,)"
 license="LGPL-3.0-only"
-# issueTrackerURL="" # set once the repo has a home
+issueTrackerURL="https://github.com/Siirio/embium/issues"
 [[mods]]
 modId="embeddium"
 version="${file.jarVersion}"
-displayName="Emberbium"
-logoFile="icon.png"
+displayName="Embium"
+displayURL="https://github.com/Siirio/embium"
 description='''
-Emberbium is a performance-focused fork of Embeddium, which is a Forge port of Sodium.
+A performance-focused chunk renderer, made beside Sleepium Continued. UNOFFICIAL modified version of Emberbium by Misanthropy: not made or supported by the authors of the code it is based on.
+Changed with heavy AI help.
 
-The mod id remains "embeddium" so that existing addons (Oculus, Embeddium Extra, and others) continue to work unmodified.
+The mod id remains "embeddium" so that existing add-ons continue to work. Install it in place of any other build with that id.
 '''
-credits="embeddedt, Asek3, NanoLive, JellySquid & CaffeineMC"
-authors="Misanthropy"
+credits="Emberbium by Misanthropy; Embeddium by embeddedt; Sodium by JellySquid & CaffeineMC; Asek3, NanoLive. All sources and licenses: NOTICE.md in this jar."
+authors="Siirio, Misanthropy (Emberbium)"
 
 [[mods]]
 modId = "rubidium"
 version = "0.7.1"
-displayName = "Rubidium (Emberbium)"
+displayName = "Rubidium (Embium)"
 description = '''
 Stub, to allow mods detecting Rubidium to function as expected.
 '''

@@ -33,12 +33,15 @@ public class SodiumClientMod {
     private static String MOD_VERSION;
 
     public SodiumClientMod() {
+        org.embeddedt.embeddium.extras.SodiumExtras.init();
         MOD_VERSION = ModList.get().getModContainerById(MODID).get().getModInfo().getVersion().toString();
         ModLoadingContext.get().registerExtensionPoint(IExtensionPoint.DisplayTest.class, () -> new IExtensionPoint.DisplayTest(() -> NetworkConstants.IGNORESERVERONLY, (a, b) -> true));
 
         if (!FMLLoader.getDist().isClient()) {
             return;
         }
+
+        org.embeddedt.embeddium.extras.bakedbe.BakedBlockEntities.init(net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get().getModEventBus());
 
         TaintDetector.init();
 

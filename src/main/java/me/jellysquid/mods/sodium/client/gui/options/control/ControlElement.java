@@ -14,6 +14,11 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 public class ControlElement<T> extends AbstractWidget {
+    /** the widest control that never covers the name's place: the tick box */
+    private static final int SMALL_CONTROL = 30;
+    /** the space left of a name, and what it moves right while hovered */
+    private static final int NAME_PADDING = 8;
+
     protected final Option<T> option;
 
     protected final Dim2i dim;
@@ -32,7 +37,13 @@ public class ControlElement<T> extends AbstractWidget {
         String name = this.option.getName().getString();
         String label;
 
-        if ((this.hovered || this.isFocused()) && this.font.width(name) > (this.dim.width() - this.option.getControl().getMaxWidth())) {
+        int control = this.option.getControl().getMaxWidth();
+        if (control <= SMALL_CONTROL) {
+            // a tick box stays in place: a long name ends in "..." before it, the tooltip has it whole
+            if (this.isNameClipped()) {
+                name = this.font.plainSubstrByWidth(name, this.nameRoom() - this.font.width("...")) + "...";
+            }
+        } else if ((this.hovered || this.isFocused()) && this.font.width(name) > (this.dim.width() - control)) {
             name = name.substring(0, Math.min(name.length(), 10)) + "...";
         }
 
@@ -56,6 +67,17 @@ public class ControlElement<T> extends AbstractWidget {
         if (this.isFocused()) {
             this.drawBorder(drawContext, this.dim.x(), this.dim.y(), this.dim.getLimitX(), this.dim.getLimitY(), -1);
         }
+    }
+
+    /** a name too long for a row whose control is a tick box */
+    public boolean isNameClipped() {
+        return this.option.getControl().getMaxWidth() <= SMALL_CONTROL
+                && this.font.width(this.option.getName().getString()) > this.nameRoom();
+    }
+
+    private int nameRoom() {
+        int changed = this.option.hasChanged() ? this.font.width(" *") : 0;
+        return this.dim.width() - this.option.getControl().getMaxWidth() - NAME_PADDING - changed;
     }
 
     public Option<T> getOption() {

@@ -1,5 +1,7 @@
 package me.jellysquid.mods.sodium.mixin.features.render.immediate.buffer_builder.intrinsics;
 
+import org.embeddedt.embeddium.render.SleepiumTakeovers;
+import org.embeddedt.embeddium.render.QuadSink;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultedVertexConsumer;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -36,6 +38,13 @@ public abstract class BufferBuilderMixin extends DefaultedVertexConsumer {
             return; // we do not accept quads with less than 4 properly sized vertices
         }
 
+        QuadSink sink = SleepiumTakeovers.quads;
+        if (sink != null && sink.put((BufferBuilder) (Object) this, matrices, bakedQuad, new float[] { 1.0F, 1.0F, 1.0F, 1.0F }, r, g, b, 1.0F,
+                new int[] { light, light, light, light }, overlay, false)) {
+            SpriteUtil.markSpriteActive(bakedQuad.getSprite());
+            return;
+        }
+
         VertexBufferWriter writer = VertexBufferWriter.of(this);
 
         ModelQuadView quad = (ModelQuadView) bakedQuad;
@@ -62,6 +71,12 @@ public abstract class BufferBuilderMixin extends DefaultedVertexConsumer {
 
         if (bakedQuad.getVertices().length < 32) {
             return; // we do not accept quads with less than 4 properly sized vertices
+        }
+
+        QuadSink sink = SleepiumTakeovers.quads;
+        if (sink != null && sink.put((BufferBuilder) (Object) this, matrices, bakedQuad, brightnessTable, r, g, b, 1.0F, light, overlay, colorize)) {
+            SpriteUtil.markSpriteActive(bakedQuad.getSprite());
+            return;
         }
 
         VertexBufferWriter writer = VertexBufferWriter.of(this);

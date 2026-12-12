@@ -103,6 +103,7 @@ public class BlockRenderer {
     private boolean usePassOptimization;
 
     private final boolean useHiddenBlockSkip;
+    private final org.embeddedt.embeddium.extras.leaves.LeafCulling.Quality leafCulling;
     private final Reference2ByteOpenHashMap<BlockState> customRendererStates = new Reference2ByteOpenHashMap<>();
     private int customRendererGeneration = -1;
 
@@ -115,6 +116,7 @@ public class BlockRenderer {
         this.fabricModelRenderingHandler = FRAPIRenderHandler.INDIGO_PRESENT ? new IndigoBlockRenderContext(this.occlusionCache, lighters.getLightData()) : null;
         this.useRenderPassOptimization = SodiumClientMod.options().performance.useRenderPassOptimization && !ShaderModBridge.areShadersEnabled();
         this.useHiddenBlockSkip = SodiumClientMod.options().performance.useHiddenBlockSkip;
+        this.leafCulling = SodiumClientMod.options().performance.leafCulling;
     }
 
     public boolean isHiddenModelBlock(BlockState state, BakedModel model, BlockAndTintGetter view, BlockPos pos) {
@@ -163,6 +165,11 @@ public class BlockRenderer {
         this.hasCachedTint = false;
 
         var material = DefaultMaterials.forRenderLayer(ctx.renderLayer());
+        // leaves with nothing but leaves or solid blocks around draw as solid: their holes could show nothing behind
+        if (this.leafCulling.isSolid() && ctx.state().getBlock() instanceof net.minecraft.world.level.block.LeavesBlock
+                && org.embeddedt.embeddium.extras.leaves.LeafCulling.enclosed(ctx.localSlice(), ctx.pos(), this.leafCulling)) {
+            material = DefaultMaterials.SOLID;
+        }
         var meshBuilder = buffers.get(material);
 
         ColorProvider<BlockState> colorizer = this.colorProviderRegistry.getColorProvider(ctx.state().getBlock());

@@ -1,5 +1,6 @@
 package me.jellysquid.mods.sodium.client.render.chunk.occlusion;
 
+import org.embeddedt.embeddium.extras.EmbyConfig;
 import it.unimi.dsi.fastutil.longs.Long2ReferenceMap;
 import me.jellysquid.mods.sodium.client.render.chunk.RenderSection;
 import me.jellysquid.mods.sodium.client.render.viewport.CameraTransform;
@@ -74,7 +75,13 @@ public class OcclusionCuller {
                     // When using occlusion culling, we can only traverse into neighbors for which there is a path of
                     // visibility through this chunk. This is determined by taking all the incoming paths to this chunk and
                     // creating a union of the outgoing paths from those.
-                    connections = VisibilityEncoding.getConnections(section.getVisibilityData(), section.getIncomingDirections());
+                    long visibility = section.getVisibilityData();
+
+                    if (EmbyConfig.occlusionAngleCullingCache) {
+                        visibility = maskByViewAngle(viewport, section, visibility);
+                    }
+
+                    connections = VisibilityEncoding.getConnections(visibility, section.getIncomingDirections());
                 } else {
                     // Not using any occlusion culling, so traversing in any direction is legal.
                     connections = GraphDirectionSet.ALL;
@@ -87,6 +94,40 @@ public class OcclusionCuller {
 
             visitNeighbors(writeQueue, section, connections, frame);
         }
+    }
+
+    private static final long THROUGH_UP_DOWN = throughBetween(GraphDirection.DOWN, GraphDirection.UP);
+    private static final long THROUGH_NORTH_SOUTH = throughBetween(GraphDirection.NORTH, GraphDirection.SOUTH);
+    private static final long THROUGH_WEST_EAST = throughBetween(GraphDirection.WEST, GraphDirection.EAST);
+
+    /** the visibility bits of a path through a section between two of its faces, both ways */
+    private static long throughBetween(int a, int b) {
+        return (1L << (a * 8 + b)) | (1L << (b * 8 + a));
+    }
+
+    /**
+     * A section can be looked straight through along an axis only where the camera is farthest from it along that axis;
+     * the other pass-through paths are closed. (The rule of Flerovium by MoePus, LGPL-3.0.)
+     */
+    private static long maskByViewAngle(Viewport viewport, RenderSection section, long visibility) {
+        double dx = Math.abs(viewport.getTransform().x - section.getCenterX());
+        double dy = Math.abs(viewport.getTransform().y - section.getCenterY());
+        double dz = Math.abs(viewport.getTransform().z - section.getCenterZ());
+        long closed = 0L;
+
+        if (dx < dy || dx < dz) {
+            closed |= THROUGH_WEST_EAST;
+        }
+
+        if (dy < dx || dy < dz) {
+            closed |= THROUGH_UP_DOWN;
+        }
+
+        if (dz < dx || dz < dy) {
+            closed |= THROUGH_NORTH_SOUTH;
+        }
+
+        return visibility & ~closed;
     }
 
     private static boolean isSectionVisible(RenderSection section, Viewport viewport, float maxDistance) {

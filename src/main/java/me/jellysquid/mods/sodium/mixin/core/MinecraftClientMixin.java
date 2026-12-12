@@ -12,6 +12,7 @@ import net.minecraft.server.packs.resources.ReloadableResourceManager;
 import net.minecraft.util.profiling.ProfilerFiller;
 import me.jellysquid.mods.sodium.client.compatibility.checks.ResourcePackScanner;
 import org.lwjgl.opengl.GL32C;
+import org.embeddedt.embeddium.render.SleepiumTakeovers;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -27,6 +28,9 @@ public class MinecraftClientMixin {
     @Shadow
     @Final
     private ReloadableResourceManager resourceManager;
+    @Unique
+    private static final boolean embeddium$framesTaken = SleepiumTakeovers.takes("framefences");
+
     @Unique
     private final LongArrayFIFOQueue fences = new LongArrayFIFOQueue();
 
@@ -52,6 +56,8 @@ public class MinecraftClientMixin {
 
     @Inject(method = "runTick", at = @At("HEAD"))
     private void preRender(boolean tick, CallbackInfo ci) {
+        if (embeddium$framesTaken) return; // Sleepium limits the frames in flight
+
         ProfilerFiller profiler = Minecraft.getInstance().getProfiler();
         profiler.push("wait_for_gpu");
 
@@ -83,6 +89,8 @@ public class MinecraftClientMixin {
 
     @Inject(method = "runTick", at = @At("RETURN"))
     private void postRender(boolean tick, CallbackInfo ci) {
+        if (embeddium$framesTaken) return;
+
         var fence = GL32C.glFenceSync(GL32C.GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
 
         if (fence == 0) {

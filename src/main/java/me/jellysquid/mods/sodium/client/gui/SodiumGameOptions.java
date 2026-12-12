@@ -53,6 +53,7 @@ public class SodiumGameOptions {
         public boolean useTranslucentFaceSorting = true;
         public boolean useRenderPassOptimization = true;
         public boolean useHiddenBlockSkip = true;
+        public org.embeddedt.embeddium.extras.leaves.LeafCulling.Quality leafCulling = org.embeddedt.embeddium.extras.leaves.LeafCulling.Quality.SOLID_AGGRESSIVE;
         public boolean useNoErrorGLContext = true;
     }
 

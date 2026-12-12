@@ -136,6 +136,8 @@ public class SodiumMixinPlugin implements IMixinConfigPlugin {
                         .filter(MixinClassValidator::isMixinClass)
                         .map(path -> mixinClassify(rootPath, path))
                         .filter(this::isMixinEnabled)
+                        .filter(name -> !org.embeddedt.embeddium.render.SleepiumTakeovers.takes(name))
+                        .filter(name -> !name.startsWith("extras.") || org.embeddedt.embeddium.extras.SodiumExtras.active())
                         .forEach(possibleMixinClasses::add);
             } catch(IOException e) {
                 e.printStackTrace();

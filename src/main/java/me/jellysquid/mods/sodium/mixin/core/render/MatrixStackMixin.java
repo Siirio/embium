@@ -3,6 +3,7 @@ package me.jellysquid.mods.sodium.mixin.core.render;
 import org.embeddedt.embeddium.render.matrix_stack.CachingPoseStack;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
+import org.embeddedt.embeddium.render.SleepiumTakeovers;
 import org.spongepowered.asm.mixin.*;
 import com.mojang.blaze3d.vertex.PoseStack;
 
@@ -20,6 +21,10 @@ public abstract class MatrixStackMixin implements CachingPoseStack {
 
     private int cacheEnabled = 0;
 
+    /** Sleepium's pose reuse: every pose stack reuses its entries, not only the ones a renderer asks for */
+    @Unique
+    private static final boolean ALWAYS = SleepiumTakeovers.takes("posepool");
+
 
     /**
      * @author JellySquid
@@ -31,7 +36,7 @@ public abstract class MatrixStackMixin implements CachingPoseStack {
 
         PoseStack.Pose entry;
 
-        if (this.cacheEnabled > 0 && !this.cache.isEmpty()) {
+        if ((ALWAYS || this.cacheEnabled > 0) && !this.cache.isEmpty()) {
             entry = this.cache.removeLast();
             entry.pose()
                     .set(prev.pose());
@@ -51,7 +56,7 @@ public abstract class MatrixStackMixin implements CachingPoseStack {
     @Overwrite
     public void popPose() {
         PoseStack.Pose pose = this.poseStack.removeLast();
-        if(this.cacheEnabled > 0) {
+        if(ALWAYS || this.cacheEnabled > 0) {
             this.cache.addLast(pose);
         }
     }

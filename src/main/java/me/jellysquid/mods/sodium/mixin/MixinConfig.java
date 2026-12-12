@@ -30,6 +30,10 @@ public class MixinConfig {
         // You must manually add a rule for any new mixins not covered by an existing package rule.
         this.addMixinRule("core", true); // TODO: Don't actually allow the user to disable this
 
+        this.addMixinRule("extras", true);
+        for (String extra : new String[] {"borderless", "cloudheight", "darkness", "entitydistance", "fontshadow", "fps", "language", "togglefog", "bakedbe"}) {
+            this.addMixinRule("extras." + extra, true);
+        }
         this.addMixinRule("features", true);
 
         this.addMixinRule("features.gui", true);
@@ -108,6 +112,9 @@ public class MixinConfig {
     }
 
     private void applyBuiltInCompatOverrides() {
+        for (String mod : org.embeddedt.embeddium.extras.bakedbe.BakedBlockEntitiesGate.YIELDS_TO) {
+            disableIfModPresent(mod, "extras.bakedbe");
+        }
 
     }
 

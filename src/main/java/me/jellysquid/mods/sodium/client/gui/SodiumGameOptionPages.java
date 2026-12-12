@@ -88,7 +88,9 @@ public class SodiumGameOptionPages {
                             client.resizeDisplay();
                         }, opts -> opts.guiScale().get())
                         .build())
-                .add(OptionImpl.createBuilder(boolean.class, vanillaOpts)
+                .add(org.embeddedt.embeddium.extras.SodiumExtras.active()
+                        ? org.embeddedt.embeddium.extras.foundation.embeddium.EmbPlusOptions.getFullscreenOption(vanillaOpts)
+                        : OptionImpl.createBuilder(boolean.class, vanillaOpts)
                         .setId(StandardOptions.Option.FULLSCREEN)
                         .setName(Component.translatable("options.fullscreen"))
                         .setTooltip(Component.translatable("sodium.options.fullscreen.tooltip"))
@@ -127,6 +129,10 @@ public class SodiumGameOptionPages {
                         }, opts -> opts.framerateLimit().get())
                         .build())
                 .build());
+
+        if (org.embeddedt.embeddium.extras.SodiumExtras.active()) {
+            org.embeddedt.embeddium.extras.foundation.embeddium.EmbPlusOptions.setFPSOptions(groups, sodiumOpts);
+        }
 
         groups.add(OptionGroup.createBuilder()
                 .setId(StandardOptions.Group.INDICATORS)
@@ -433,6 +439,22 @@ public class SodiumGameOptionPages {
                         .setFlags(OptionFlag.REQUIRES_GAME_RESTART)
                         .build())
                 .build());
+
+        groups.add(OptionGroup.createBuilder()
+                .add(OptionImpl.createBuilder(org.embeddedt.embeddium.extras.leaves.LeafCulling.Quality.class, sodiumOpts)
+                        .setName(Component.translatable("sodiumleafculling.options.leaf_culling.name"))
+                        .setTooltip(Component.translatable("sodiumleafculling.options.leaf_culling.tooltip"))
+                        .setControl(option -> new CyclingControl<>(option, org.embeddedt.embeddium.extras.leaves.LeafCulling.Quality.class))
+                        .setBinding((opts, value) -> opts.performance.leafCulling = value, opts -> opts.performance.leafCulling)
+                        .setImpact(OptionImpact.MEDIUM)
+                        .setFlags(OptionFlag.REQUIRES_RENDERER_RELOAD)
+                        .build())
+                .build());
+
+        if (org.embeddedt.embeddium.extras.SodiumExtras.active()) {
+            org.embeddedt.embeddium.extras.foundation.embeddium.EmbPlusOptions.setPerformanceOptions(groups, sodiumOpts);
+        }
+
 
         return new OptionPage(Component.translatable("sodium.options.pages.performance"), ImmutableList.copyOf(groups));
     }

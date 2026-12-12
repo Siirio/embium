@@ -1,5 +1,6 @@
 package me.jellysquid.mods.sodium.client.render.immediate.model;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import org.embeddedt.embeddium.render.matrix_stack.CachingPoseStack;
 import net.caffeinemc.mods.sodium.api.math.MatrixHelper;
@@ -8,6 +9,8 @@ import net.caffeinemc.mods.sodium.api.vertex.format.common.ModelVertex;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.core.Direction;
 import org.apache.commons.lang3.ArrayUtils;
+import org.embeddedt.embeddium.extras.EmbyConfig;
+import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
@@ -62,6 +65,8 @@ public class EntityRenderer {
 
     private static final int[] CUBE_NORMALS = new int[NUM_CUBE_FACES];
     private static final int[] CUBE_NORMALS_MIRRORED = new int[NUM_CUBE_FACES];
+
+    private static final int ALL_FACES = (1 << NUM_CUBE_FACES) - 1;
 
     static {
         for (int cornerIndex = 0; cornerIndex < NUM_CUBE_VERTICES; cornerIndex++) {
@@ -128,7 +133,7 @@ public class EntityRenderer {
         for (ModelCuboid cuboid : cuboids) {
             prepareVertices(matrices, cuboid);
 
-            var vertexCount = emitQuads(cuboid, color, overlay, light);
+            var vertexCount = emitQuads(cuboid, facingCamera(matrices, cuboid), color, overlay, light);
 
             STACK.push();
             writer.push(STACK, SCRATCH_BUFFER, vertexCount, ModelVertex.FORMAT);
@@ -139,14 +144,63 @@ public class EntityRenderer {
     public static void renderCuboidFast(PoseStack.Pose matrices, VertexBufferWriter writer, ModelCuboid cuboid, int light, int overlay, int color) {
         prepareVertices(matrices, cuboid);
 
-        var vertexCount = emitQuads(cuboid, color, overlay, light);
+        var vertexCount = emitQuads(cuboid, facingCamera(matrices, cuboid), color, overlay, light);
 
         STACK.push();
         writer.push(STACK, SCRATCH_BUFFER, vertexCount, ModelVertex.FORMAT);
         STACK.pop();
     }
 
-    private static int emitQuads(ModelCuboid cuboid, int color, int overlay, int light) {
+    /**
+     * The faces of a cuboid that can be seen, as a bit per quad index. Only in the world, not in a GUI, and only for
+     * models at least 16 blocks away, where the inside of a model seen through its texture's holes does not show.
+     * (The rule of Flerovium by MoePus, LGPL-3.0.)
+     */
+    private static int facingCamera(PoseStack.Pose matrices, ModelCuboid cuboid) {
+        if (!EmbyConfig.modelBackFaceCullingCache || matrices.pose().m32() > -16.0F
+                || RenderSystem.getModelViewMatrix().m32() != 0.0F || cuboid.y2 == cuboid.y1) {
+            return ALL_FACES;
+        }
+
+        Matrix3f normal = matrices.normal();
+        boolean mirrored = cuboid.x2 < cuboid.x1;
+        int faces = ALL_FACES;
+
+        // each test: the sum of two opposite corners of a side (its centre, doubled) along that side's axis
+        if (dot(VERTEX_X1_Y1_Z1, VERTEX_X1_Y2_Z2, normal.m00, normal.m01, normal.m02) < 0.0F) {
+            faces &= ~(1 << (mirrored ? FACE_NEG_X : FACE_POS_X));
+        }
+
+        if (dot(VERTEX_X2_Y1_Z1, VERTEX_X2_Y2_Z2, normal.m00, normal.m01, normal.m02) > 0.0F) {
+            faces &= ~(1 << (mirrored ? FACE_POS_X : FACE_NEG_X));
+        }
+
+        if (dot(VERTEX_X1_Y1_Z1, VERTEX_X2_Y2_Z1, normal.m20, normal.m21, normal.m22) < 0.0F) {
+            faces &= ~(1 << FACE_NEG_Z);
+        }
+
+        if (dot(VERTEX_X1_Y1_Z2, VERTEX_X2_Y2_Z2, normal.m20, normal.m21, normal.m22) > 0.0F) {
+            faces &= ~(1 << FACE_POS_Z);
+        }
+
+        if (dot(VERTEX_X1_Y1_Z1, VERTEX_X2_Y1_Z2, normal.m10, normal.m11, normal.m12) < 0.0F) {
+            faces &= ~(1 << FACE_NEG_Y);
+        }
+
+        if (dot(VERTEX_X1_Y2_Z1, VERTEX_X2_Y2_Z2, normal.m10, normal.m11, normal.m12) > 0.0F) {
+            faces &= ~(1 << FACE_POS_Y);
+        }
+
+        return faces;
+    }
+
+    private static float dot(int cornerA, int cornerB, float x, float y, float z) {
+        Vector3f a = CUBE_CORNERS[cornerA];
+        Vector3f b = CUBE_CORNERS[cornerB];
+        return (a.x + b.x) * x + (a.y + b.y) * y + (a.z + b.z) * z;
+    }
+
+    private static int emitQuads(ModelCuboid cuboid, int faces, int color, int overlay, int light) {
         final var positions = cuboid.mirror ? VERTEX_POSITIONS_MIRRORED : VERTEX_POSITIONS;
         final var textures = cuboid.mirror ? VERTEX_TEXTURES_MIRRORED : VERTEX_TEXTURES;
         final var normals = cuboid.mirror ? CUBE_NORMALS_MIRRORED :  CUBE_NORMALS;
@@ -156,7 +210,7 @@ public class EntityRenderer {
         long ptr = SCRATCH_BUFFER;
 
         for (int quadIndex = 0; quadIndex < NUM_CUBE_FACES; quadIndex++) {
-            if (!cuboid.shouldDrawFace(quadIndex)) {
+            if (!cuboid.shouldDrawFace(quadIndex) || (faces & (1 << quadIndex)) == 0) {
                 continue;
             }
 

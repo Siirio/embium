@@ -1,5 +1,4 @@
 import net.neoforged.moddevgradle.dsl.RunModel
-import org.embeddedt.embeddium.gradle.versioning.ProjectVersioner
 
 plugins {
     id("idea")
@@ -20,7 +19,7 @@ tasks.withType<JavaCompile> {
 
 version = getModVersion()
 group = "maven_group"()
-println("Emberbium: $version")
+println("Embium: $version")
 
 base {
     archivesName = "archives_base_name"()
@@ -139,6 +138,9 @@ dependencies {
     "modCompatCompileOnly"("curse.maven:immersiveengineering-231951:${"ie_fileid"()}")
     "modCompatCompileOnly"("com.brandon3055.brandonscore:BrandonsCore:1.20.1-3.2.1.302:universal")
 
+    // add-ons the block entity baking talks to; their jars are copied from the pack into libs/ and not shipped
+    compileOnly(fileTree("libs") { include("*.jar") })
+
     // Fabric API
     compileOnly("org.jetbrains:annotations:24.1.0")
     "fabricCompileOnly"(fAPIModule("fabric-api-base"))
@@ -150,19 +152,19 @@ dependencies {
 
     annotationProcessor("net.fabricmc:sponge-mixin:0.12.5+mixin.0.8.5")
 
-    compileOnly("io.github.llamalad7:mixinextras-common:0.3.5")
-    annotationProcessor("io.github.llamalad7:mixinextras-common:0.3.5")
+    compileOnly("io.github.llamalad7:mixinextras-common:0.4.1")
+    annotationProcessor("io.github.llamalad7:mixinextras-common:0.4.1")
 
     compileOnly("org.projectlombok:lombok:1.18.30")
     annotationProcessor("org.projectlombok:lombok:1.18.30")
 
-    jarJar("io.github.llamalad7:mixinextras-forge:0.3.5") {
+    jarJar("io.github.llamalad7:mixinextras-forge:0.4.1") {
         version {
-            strictly("[0.3.5,)")
-            prefer("0.3.5")
+            strictly("[0.4.1,)")
+            prefer("0.4.1")
         }
     }
-    implementation("io.github.llamalad7:mixinextras-forge:0.3.5")
+    implementation("io.github.llamalad7:mixinextras-forge:0.4.1")
 }
 
 tasks.processResources {
@@ -184,7 +186,7 @@ java {
 tasks.named<Jar>("jar").configure {
     archiveClassifier = "slim"
 
-    from("COPYING", "COPYING.LESSER", "README.md")
+    from("COPYING", "COPYING.LESSER", "README.md", "NOTICE.md")
 
     extraSourceSets.forEach {
         from(sourceSets[it].output.classesDirs)
@@ -193,6 +195,8 @@ tasks.named<Jar>("jar").configure {
 
     manifest {
         attributes["MixinConfigs"] = mixin.configs.map { it.joinToString(",") }
+        // the jar's module name
+        attributes["Automatic-Module-Name"] = "embium"
     }
 }
 
@@ -219,5 +223,5 @@ publishing {
 }
 
 fun getModVersion(): String {
-    return ProjectVersioner.computeVersion(project.projectDir, project.properties)
+    return "embium_version"()
 }

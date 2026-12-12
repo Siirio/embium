@@ -1,5 +1,6 @@
 package me.jellysquid.mods.sodium.mixin.features.textures.animations.tracking;
 
+import org.embeddedt.embeddium.render.SpriteTickingParticle;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import me.jellysquid.mods.sodium.client.render.texture.SpriteUtil;
 import net.minecraft.client.Camera;
@@ -15,7 +16,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(TextureSheetParticle.class)
-public abstract class SpriteBillboardParticleMixin extends SingleQuadParticle {
+public abstract class SpriteBillboardParticleMixin extends SingleQuadParticle implements SpriteTickingParticle {
     @Shadow
     protected TextureAtlasSprite sprite;
 
@@ -33,10 +34,15 @@ public abstract class SpriteBillboardParticleMixin extends SingleQuadParticle {
 
     @Override
     public void render(VertexConsumer vertexConsumer, Camera camera, float tickDelta) {
+        this.embeddium$markSprite();
+
+        super.render(vertexConsumer, camera, tickDelta);
+    }
+
+    @Override
+    public void embeddium$markSprite() {
         if (this.shouldTickSprite) {
             SpriteUtil.markSpriteActive(this.sprite);
         }
-
-        super.render(vertexConsumer, camera, tickDelta);
     }
 }

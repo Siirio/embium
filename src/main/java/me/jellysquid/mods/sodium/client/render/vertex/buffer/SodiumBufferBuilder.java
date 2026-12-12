@@ -1,5 +1,10 @@
 package me.jellysquid.mods.sodium.client.render.vertex.buffer;
 
+import me.jellysquid.mods.sodium.client.render.texture.SpriteUtil;
+import org.embeddedt.embeddium.render.SleepiumTakeovers;
+import org.embeddedt.embeddium.render.QuadSink;
+import net.minecraft.client.renderer.block.model.BakedQuad;
+import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.caffeinemc.mods.sodium.api.util.ColorABGR;
@@ -306,6 +311,18 @@ public class SodiumBufferBuilder implements VertexConsumer, VertexBufferWriter {
 
     public void reset() {
         this.writtenAttributes = 0;
+    }
+
+    /** Every baked quad overload ends here: the quad is offered to the sink as one bound for the original builder. */
+    @Override
+    public void putBulkData(PoseStack.Pose pose, BakedQuad quad, float[] brightness, float r, float g, float b, float a, int[] lights, int overlay,
+                            boolean readAlpha) {
+        QuadSink sink = SleepiumTakeovers.quads;
+        if (sink != null && sink.put(this.getOriginalBufferBuilder(), pose, quad, brightness, r, g, b, a, lights, overlay, readAlpha)) {
+            SpriteUtil.markSpriteActive(quad.getSprite());
+            return;
+        }
+        VertexConsumer.super.putBulkData(pose, quad, brightness, r, g, b, a, lights, overlay, readAlpha);
     }
 
     public BufferBuilder getOriginalBufferBuilder() {
