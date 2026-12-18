@@ -11,6 +11,8 @@ import me.jellysquid.mods.sodium.client.gl.tessellation.GlPrimitiveType;
 import me.jellysquid.mods.sodium.client.gl.tessellation.GlTessellation;
 import me.jellysquid.mods.sodium.client.gl.tessellation.TessellationBinding;
 import me.jellysquid.mods.sodium.client.model.quad.properties.ModelQuadFacing;
+import me.jellysquid.mods.sodium.client.render.chunk.culling.HiZCulling;
+import me.jellysquid.mods.sodium.client.render.chunk.data.DrawCommandCache;
 import me.jellysquid.mods.sodium.client.render.chunk.data.SectionRenderDataStorage;
 import me.jellysquid.mods.sodium.client.render.chunk.data.SectionRenderDataUnsafe;
 import me.jellysquid.mods.sodium.client.render.chunk.lists.ChunkRenderListIterable;
@@ -21,6 +23,8 @@ import me.jellysquid.mods.sodium.client.render.chunk.terrain.TerrainRenderPass;
 import me.jellysquid.mods.sodium.client.render.chunk.vertex.format.ChunkVertexType;
 import me.jellysquid.mods.sodium.client.render.viewport.CameraTransform;
 import me.jellysquid.mods.sodium.client.util.BitwiseMath;
+import net.minecraft.core.SectionPos;
+import org.embeddedt.embeddium.render.ShaderModBridge;
 import org.embeddedt.embeddium.render.chunk.ChunkFadeIn;
 import org.lwjgl.system.MemoryUtil;
 import java.util.Iterator;
@@ -34,10 +38,21 @@ public class DefaultChunkRenderer extends ShaderChunkRenderer {
 
     private boolean isIndexedPass;
 
+    private static final boolean REUSE_DRAW_COMMANDS = !Boolean.getBoolean("embeddium.noDrawCommandReuse");
+
+    /** Values of the face key that no camera position gives (see {@link #getRegionFaceKey}). */
+    private static final long ALL_FACES = -1L;
+    private static final long SORTED_PASS = -2L;
+
     private static int minSectionDistance = 0;
     private static int maxSectionDistance = Integer.MAX_VALUE;
 
     private final float[] fadeInProgress = new float[RenderRegion.REGION_SIZE];
+
+    /** Null unless switched on and the driver can do it. */
+    private final HiZCulling culling;
+    /** the frame the passes being drawn belong to (beginFrame) */
+    private int frame;
 
     public DefaultChunkRenderer(RenderDevice device, ChunkVertexType vertexType) {
         super(device, vertexType);
@@ -46,6 +61,12 @@ public class DefaultChunkRenderer extends ShaderChunkRenderer {
         this.sharedIndexBuffer = new SharedQuadIndexBuffer(device.createCommandList(), SharedQuadIndexBuffer.IndexType.INTEGER);
 
         this.vertexAttributeBindings = vertexType.getAttributeBindings();
+        this.culling = HiZCulling.ENABLED ? HiZCulling.create() : null;
+    }
+
+    @Override
+    public void beginFrame(int frame) {
+        this.frame = frame;
     }
 
     @Override
@@ -70,6 +91,14 @@ public class DefaultChunkRenderer extends ShaderChunkRenderer {
         int fadeInNow = fadeIn ? ChunkFadeIn.now() : 0;
         boolean fadeInBound = false;
 
+        boolean shadowPass = ShaderModBridge.isRenderingShadowPass();
+
+        // a fading section is see-through but writes depth, so nothing is culled while one is on screen
+        boolean culled = this.culling != null && !shadowPass
+                && !(fadeIn && isAnyFadingIn(renderLists, fadeInNow))
+                && this.culling.begin(renderPass, matrices, camera, this.frame);
+
+        TerrainStats.pass();
         while (iterator.hasNext()) {
             ChunkRenderList renderList = iterator.next();
 
@@ -80,19 +109,37 @@ public class DefaultChunkRenderer extends ShaderChunkRenderer {
                 continue;
             }
 
-            fillCommandBuffer(this.batch, region, storage, renderList, camera, renderPass, useBlockFaceCulling);
+            MultiDrawBatch draws;
+            int largestElementCount;
 
-            if (this.batch.isEmpty()) {
+            if (REUSE_DRAW_COMMANDS) {
+                var commands = prepareCommands(this.batch, region, storage, renderList, camera, renderPass, useBlockFaceCulling, shadowPass);
+                draws = commands.batch();
+                largestElementCount = commands.largestElementCount();
+            } else {
+                fillCommandBuffer(this.batch, region, storage, renderList, camera, renderPass, useBlockFaceCulling);
+                draws = this.batch;
+                largestElementCount = this.isIndexedPass ? 0 : draws.getIndexBufferSize();
+            }
+
+            if (draws.isEmpty()) {
                 continue;
             }
 
-
-
             if (!this.isIndexedPass) {
-                this.sharedIndexBuffer.ensureCapacity(commandList, this.batch.getIndexBufferSize());
+                this.sharedIndexBuffer.ensureCapacity(commandList, largestElementCount);
             }
 
+            TerrainStats.region(draws);
             var tessellation = this.prepareTessellation(commandList, region);
+
+            if (culled) {
+                this.culling.add(region, tessellation, draws,
+                        getCameraTranslation(region.getOriginX(), camera.intX, camera.fracX),
+                        getCameraTranslation(region.getOriginY(), camera.intY, camera.fracY),
+                        getCameraTranslation(region.getOriginZ(), camera.intZ, camera.fracZ));
+                continue;
+            }
 
             if (fadeIn) {
                 boolean regionFadingIn = region.isFadingIn(fadeInNow);
@@ -109,10 +156,52 @@ public class DefaultChunkRenderer extends ShaderChunkRenderer {
             }
 
             setModelMatrixUniforms(shader, region, camera);
-            executeDrawBatch(commandList, tessellation, this.batch);
+            executeDrawBatch(commandList, tessellation, draws);
+        }
+
+        if (culled) {
+            this.culling.draw(commandList, shader, this.activeProgram.handle());
         }
 
         super.end(renderPass);
+    }
+
+    private static boolean isAnyFadingIn(ChunkRenderListIterable renderLists, int now) {
+        Iterator<ChunkRenderList> iterator = renderLists.iterator();
+
+        while (iterator.hasNext()) {
+            if (iterator.next().getRegion().isFadingIn(now)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** The commands of a region and pass, built again only when something they are built from has changed. */
+    private static DrawCommandCache.Commands prepareCommands(MultiDrawBatch scratch,
+                                                             RenderRegion region,
+                                                             SectionRenderDataStorage storage,
+                                                             ChunkRenderList renderList,
+                                                             CameraTransform camera,
+                                                             TerrainRenderPass pass,
+                                                             boolean useBlockFaceCulling,
+                                                             boolean shadowPass) {
+        long faces = pass.isSorted() ? SORTED_PASS : useBlockFaceCulling ? getRegionFaceKey(camera, region) : ALL_FACES;
+        long cameraSection = filtersByDistance() ? SectionPos.asLong(camera.intX >> 4, camera.intY >> 4, camera.intZ >> 4) : 0L;
+
+        var commands = storage.getDrawCommands().get(shadowPass, minSectionDistance, maxSectionDistance);
+
+        if (!commands.isCurrent(storage.getRevision(), faces, cameraSection, renderList)) {
+            fillCommandBuffer(scratch, region, storage, renderList, camera, pass, useBlockFaceCulling);
+            commands.store(scratch, storage.getRevision(), faces, cameraSection, renderList);
+        }
+
+        return commands;
+    }
+
+    private static boolean filtersByDistance() {
+        return minSectionDistance > 0 || maxSectionDistance != Integer.MAX_VALUE;
     }
 
     private static void fillCommandBuffer(MultiDrawBatch batch,
@@ -137,7 +226,7 @@ public class DefaultChunkRenderer extends ShaderChunkRenderer {
         int indexPointerMask = pass.isSorted() ? 0xFFFFFFFF : 0;
         boolean mergeDraws = !pass.isSorted();
 
-        boolean filterByDistance = minSectionDistance > 0 || maxSectionDistance != Integer.MAX_VALUE;
+        boolean filterByDistance = filtersByDistance();
         int cameraSectionX = camera.intX >> 4;
         int cameraSectionY = camera.intY >> 4;
         int cameraSectionZ = camera.intZ >> 4;
@@ -173,10 +262,16 @@ public class DefaultChunkRenderer extends ShaderChunkRenderer {
                 continue;
             }
 
+            int first = batch.size;
+
             if (mergeDraws) {
                 addMergedDrawCommands(batch, pMeshData, slices);
             } else {
                 addDrawCommands(batch, pMeshData, slices, indexPointerMask);
+            }
+
+            for (int command = first; command < batch.size; command++) {
+                MemoryUtil.memPutInt(batch.pSectionIndex + ((long) command << 2), sectionIndex);
             }
         }
     }
@@ -286,6 +381,24 @@ public class DefaultChunkRenderer extends ShaderChunkRenderer {
         return planes;
     }
 
+    /**
+     * Which faces {@link #getVisibleFaces} leaves on in every section of a region, as one number. Per axis it holds how
+     * many section layers can see their positive faces and how many can no longer see their negative faces, so two
+     * camera positions with the same number give every section of the region the same face mask.
+     */
+    private static long getRegionFaceKey(CameraTransform camera, RenderRegion region) {
+        return getAxisFaceKey(camera.intX - region.getOriginX(), RenderRegion.REGION_WIDTH)
+                | getAxisFaceKey(camera.intY - region.getOriginY(), RenderRegion.REGION_HEIGHT) << 8
+                | getAxisFaceKey(camera.intZ - region.getOriginZ(), RenderRegion.REGION_LENGTH) << 16;
+    }
+
+    private static long getAxisFaceKey(int cameraOffset, int sections) {
+        int positive = Math.max(0, Math.min((cameraOffset + 18) >> 4, sections));
+        int negative = Math.max(0, Math.min((cameraOffset - 3) >> 4, sections));
+
+        return positive | (negative << 4);
+    }
+
     private static void setModelMatrixUniforms(ChunkShaderInterface shader, RenderRegion region, CameraTransform camera) {
         float x = getCameraTranslation(region.getOriginX(), camera.intX, camera.fracX);
         float y = getCameraTranslation(region.getOriginY(), camera.intY, camera.fracY);
@@ -339,5 +452,9 @@ public class DefaultChunkRenderer extends ShaderChunkRenderer {
 
         this.sharedIndexBuffer.delete(commandList);
         this.batch.delete();
+
+        if (this.culling != null) {
+            this.culling.delete();
+        }
     }
 }
