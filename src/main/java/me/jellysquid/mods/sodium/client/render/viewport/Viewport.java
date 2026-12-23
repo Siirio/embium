@@ -84,6 +84,15 @@ public final class Viewport {
         );
     }
 
+    /** {@link Frustum#planes} of this viewport's frustum, relative to the camera. */
+    public boolean frustumPlanes(float[] planes) {
+        return this.frustum.planes(planes);
+    }
+
+    public boolean frustumShape(me.jellysquid.mods.sodium.client.render.viewport.frustum.CullShape shape) {
+        return this.frustum.shape(shape);
+    }
+
     public CameraTransform getTransform() {
         return this.transform;
     }

@@ -1,5 +1,6 @@
 package me.jellysquid.mods.sodium.client.render.chunk.vertex.builder;
 
+import me.jellysquid.mods.sodium.client.render.chunk.data.SectionBounds;
 import me.jellysquid.mods.sodium.client.render.chunk.terrain.material.Material;
 import me.jellysquid.mods.sodium.client.render.chunk.vertex.format.ChunkVertexEncoder;
 import me.jellysquid.mods.sodium.client.render.chunk.vertex.format.ChunkVertexType;
@@ -19,6 +20,7 @@ public class ChunkMeshBufferBuilder {
     private int count;
     private int capacity;
     private int sectionIndex;
+    private float minX, minY, minZ, maxX, maxY, maxZ;
 
     public ChunkMeshBufferBuilder(ChunkVertexType vertexType, int initialCapacity, boolean collectSortState) {
         this.encoder = vertexType.getEncoder();
@@ -49,6 +51,12 @@ public class ChunkMeshBufferBuilder {
         }
 
         for (ChunkVertexEncoder.Vertex vertex : vertices) {
+            this.minX = Math.min(this.minX, vertex.x);
+            this.minY = Math.min(this.minY, vertex.y);
+            this.minZ = Math.min(this.minZ, vertex.z);
+            this.maxX = Math.max(this.maxX, vertex.x);
+            this.maxY = Math.max(this.maxY, vertex.y);
+            this.maxZ = Math.max(this.maxZ, vertex.z);
             ptr = this.encoder.write(ptr, material, vertex, this.sectionIndex);
         }
 
@@ -71,6 +79,8 @@ public class ChunkMeshBufferBuilder {
     public void start(int sectionIndex) {
         this.count = 0;
         this.sectionIndex = sectionIndex;
+        this.minX = this.minY = this.minZ = Float.POSITIVE_INFINITY;
+        this.maxX = this.maxY = this.maxZ = Float.NEGATIVE_INFINITY;
         if(this.analyzer != null) {
             this.analyzer.clear();
         }
@@ -101,6 +111,11 @@ public class ChunkMeshBufferBuilder {
         }
 
         return MemoryUtil.memSlice(this.buffer, 0, this.stride * this.count);
+    }
+
+    /** The box of the pushed vertices ({@link SectionBounds}); only of a builder that is not empty. */
+    public int bounds() {
+        return SectionBounds.pack(this.minX, this.minY, this.minZ, this.maxX, this.maxY, this.maxZ);
     }
 
     public int count() {

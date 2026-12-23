@@ -4,20 +4,20 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 
 public class FPSDisplay {
-   private String builder = "";
+   private final StringBuilder builder = new StringBuilder(64);
    private boolean split = false;
    private boolean divisor = false;
 
    public FPSDisplay append(String param) {
       if (this.split) {
-         this.builder = this.builder + " - ";
+         this.builder.append(" - ");
       }
 
       if (this.divisor) {
-         this.builder = this.builder + " | ";
+         this.builder.append(" | ");
       }
 
-      this.builder = this.builder + param;
+      this.builder.append(param);
       this.split = false;
       this.divisor = true;
       return this;
@@ -32,12 +32,12 @@ public class FPSDisplay {
    }
 
    public FPSDisplay add(int param) {
-      this.builder = this.builder + param;
+      this.builder.append(param);
       return this;
    }
 
    public FPSDisplay add(String param) {
-      this.builder = this.builder + param;
+      this.builder.append(param);
       return this;
    }
 
@@ -59,13 +59,13 @@ public class FPSDisplay {
    }
 
    public void release() {
-      this.builder = "";
+      this.builder.setLength(0);
       this.split = false;
       this.divisor = false;
    }
 
    @Override
    public String toString() {
-      return this.builder;
+      return this.builder.toString();
    }
 }

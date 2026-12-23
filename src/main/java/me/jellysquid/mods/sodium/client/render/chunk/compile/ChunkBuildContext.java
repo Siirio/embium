@@ -10,6 +10,7 @@ import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import java.util.Collections;
 
 public class ChunkBuildContext {
+    public final SectionVisibility visibility = new SectionVisibility();
     public final ChunkBuildBuffers buffers;
     public final BlockRenderCache cache;
     private final ObjectOpenHashSet<TextureAtlasSprite> additionalCapturedSprites;

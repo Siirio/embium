@@ -8,9 +8,8 @@ public final class BakedBlockEntitiesGate {
      * The mod this is ported from, then the add-ons it has a part for that Embium does not carry: next to one of them
      * its chests or pipes could be baked with the wrong look, so everything is drawn as without the port.
      */
-    public static final String[] YIELDS_TO = {"obe", "amendments", "bclib", "biomesoplenty", "carved_wood",
-            "clayworks", "ecologics", "everycomp", "framedblocks", "ironchest", "lolmcv", "lootr", "pipez",
-            "twilightforest", "vanillin"};
+    public static final String[] YIELDS_TO = {"obe", "enhancedblockentities", "carved_wood", "clayworks",
+            "everycomp", "ironchest", "lolmcv", "vanillin"};
 
     private BakedBlockEntitiesGate() {}
 

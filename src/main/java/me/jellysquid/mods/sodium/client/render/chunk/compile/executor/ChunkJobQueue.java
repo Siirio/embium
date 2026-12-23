@@ -42,6 +42,16 @@ class ChunkJobQueue {
         return this.getNextTask();
     }
 
+    /** the next job without waiting, or null */
+    @Nullable
+    public ChunkJob pollJob() {
+        if (!this.isRunning() || !this.semaphore.tryAcquire()) {
+            return null;
+        }
+
+        return this.getNextTask();
+    }
+
     public boolean stealJob(ChunkJob job) {
         if (!this.semaphore.tryAcquire()) {
             return false;

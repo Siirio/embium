@@ -1,4 +1,11 @@
 {
+  "embeddium.options.render_scale.name": "Масштаб рендера 3D",
+  "embeddium.options.render_scale.tooltip": "Мир рисуется меньше и растягивается, интерфейс остаётся чётким. 67% — меньше половины пикселей: заметно больше FPS с шейдерами, картинка мягче. 100% — выключено. Не работает с графикой «Потрясающая».",
+  "embeddium.options.coarse_shading.name": "Грубое затенение по краям",
+  "embeddium.options.coarse_shading.tooltip": "На видеокартах NVIDIA без шейдерпака края экрана затеняются группами по 2×2 пикселя. При включённых шейдерах каждый пиксель рассчитывается отдельно.",
+  "embeddium.options.fullscreen.resolution.recommended": "%s (рекомендуется)",
+  "embeddium.options.fullscreen.resolution.slower": "%s: FPS заметно ниже",
+  "embeddium.options.fullscreen.resolution.tooltip.advised": "Разрешение в полноэкранном режиме. Рекомендуется %s. Большее разрешение заметно снижает FPS, особенно с шейдерами.",
   "embeddium.options.may_differ.page": "Может отличаться от ванили",
   "embeddium.options.may_differ.occlusion_angle.name": "Скрытые секции по углу зрения",
   "embeddium.options.may_differ.occlusion_angle.tooltip": "Секции, видимые только через грани, сквозь которые камера не видит, не рисуются. Может отличаться от ванили: секция может пропасть.",

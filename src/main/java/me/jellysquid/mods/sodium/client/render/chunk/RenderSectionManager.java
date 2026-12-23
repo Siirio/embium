@@ -26,6 +26,8 @@ import me.jellysquid.mods.sodium.client.render.chunk.lists.SortedRenderLists;
 import me.jellysquid.mods.sodium.client.render.chunk.lists.VisibleChunkCollector;
 import me.jellysquid.mods.sodium.client.render.chunk.occlusion.GraphDirection;
 import me.jellysquid.mods.sodium.client.render.chunk.occlusion.OcclusionCuller;
+import me.jellysquid.mods.sodium.client.render.chunk.occlusion.SectionGrid;
+import me.jellysquid.mods.sodium.client.render.chunk.occlusion.WalkReplay;
 import me.jellysquid.mods.sodium.client.render.chunk.region.RenderRegion;
 import me.jellysquid.mods.sodium.client.render.chunk.region.RenderRegionManager;
 import me.jellysquid.mods.sodium.client.render.chunk.terrain.DefaultTerrainRenderPasses;
@@ -84,6 +86,12 @@ public class RenderSectionManager {
 
     private final OcclusionCuller occlusionCuller;
 
+    /** Null unless -Dembeddium.sectionGrid=true. */
+    private final @Nullable SectionGrid sectionGrid;
+
+    /** Null with -Dembeddium.noWalkReplay=true. */
+    private final @Nullable WalkReplay walkReplay = WalkReplay.ENABLED ? new WalkReplay() : null;
+
     private final int renderDistance;
 
     private final ChunkVertexType vertexType;
@@ -125,6 +133,9 @@ public class RenderSectionManager {
 
         this.renderLists = SortedRenderLists.empty();
         this.occlusionCuller = new OcclusionCuller(Long2ReferenceMaps.unmodifiable(this.sectionByPosition), this.world);
+        this.sectionGrid = SectionGrid.ENABLED
+                ? new SectionGrid(world.getMinSection(), world.getSectionsCount(), renderDistance)
+                : null;
 
         this.rebuildLists = new EnumMap<>(ChunkUpdateType.class);
 
@@ -240,12 +251,30 @@ public class RenderSectionManager {
 
         var visitor = new VisibleChunkCollector(frame);
 
-        this.occlusionCuller.findVisible(visitor, viewport, searchDistance, useOcclusionCulling, frame);
+        if (this.walkReplay == null) {
+            this.walkSections(visitor, viewport, searchDistance, useOcclusionCulling, frame);
+        } else {
+            this.walkReplay.findVisible(this::walkSections, visitor, viewport, searchDistance, useOcclusionCulling, frame);
+        }
 
         this.renderLists = visitor.createRenderLists();
         this.rebuildLists = visitor.getRebuildLists();
 
         this.checkTranslucencyChange();
+    }
+
+    private void walkSections(OcclusionCuller.Visitor visitor, Viewport viewport, float searchDistance,
+                              boolean useOcclusionCulling, int frame) {
+        if (this.sectionGrid == null
+                || !this.sectionGrid.findVisible(visitor, viewport, searchDistance, useOcclusionCulling, frame)) {
+            this.occlusionCuller.findVisible(visitor, viewport, searchDistance, useOcclusionCulling, frame);
+        }
+    }
+
+    private void invalidateWalk() {
+        if (this.walkReplay != null) {
+            this.walkReplay.invalidate();
+        }
     }
 
     private float getSearchDistance() {
@@ -313,6 +342,11 @@ public class RenderSectionManager {
 
         this.connectNeighborNodes(renderSection);
 
+        if (this.sectionGrid != null) {
+            this.sectionGrid.add(renderSection);
+        }
+
+        this.invalidateWalk();
         this.needsUpdate = true;
     }
 
@@ -330,20 +364,35 @@ public class RenderSectionManager {
         }
 
         this.disconnectNeighborNodes(section);
+
+        if (this.sectionGrid != null) {
+            this.sectionGrid.remove(section);
+        }
         this.updateSectionInfo(section, null);
 
         section.delete();
 
+        this.invalidateWalk();
         this.needsUpdate = true;
+    }
+
+    /** Names the frame whose passes are drawn next. */
+    public void beginFrame(int frame) {
+        this.chunkRenderer.beginFrame(frame);
     }
 
     public void renderLayer(ChunkRenderMatrices matrices, TerrainRenderPass pass, double x, double y, double z) {
         RenderDevice device = RenderDevice.INSTANCE;
         CommandList commandList = device.createCommandList();
 
-        this.chunkRenderer.render(matrices, commandList, this.renderLists, pass, new CameraTransform(x, y, z));
+        boolean coarse = CoarseShading.begin();
+        try {
+            this.chunkRenderer.render(matrices, commandList, this.renderLists, pass, new CameraTransform(x, y, z));
 
-        commandList.flush();
+            commandList.flush();
+        } finally {
+            if (coarse) CoarseShading.end();
+        }
     }
 
     public void setSectionDistanceRange(int min, int max) {
@@ -468,7 +517,16 @@ public class RenderSectionManager {
     }
 
     private void updateSectionInfo(RenderSection render, BuiltSectionInfo info) {
+        long visibility = render.getVisibilityData();
         render.setInfo(info);
+
+        if (render.getVisibilityData() != visibility) {
+            this.invalidateWalk();
+        }
+
+        if (this.sectionGrid != null) {
+            this.sectionGrid.update(render);
+        }
 
         if (info == null || ArrayUtils.isEmpty(info.globalBlockEntities)) {
             this.sectionsWithGlobalEntities.remove(render);

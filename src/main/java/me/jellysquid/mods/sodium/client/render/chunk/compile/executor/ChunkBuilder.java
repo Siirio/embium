@@ -16,6 +16,9 @@ import org.embeddedt.embeddium.impl.render.chunk.compile.GlobalChunkBuildContext
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ConcurrentLinkedDeque;
+import java.util.Deque;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
@@ -43,11 +46,37 @@ public class ChunkBuilder {
 
     private final ChunkBuildContext localContext;
 
+    /**
+     * A worker pool the game already runs, for builds to share: each side takes every worker while the other is idle,
+     * in place of two sets of threads of fixed size on the same cores.
+     */
+    public record SharedWorkers(Executor executor, int parallelism) {}
+
+    /** Embium alone builds on threads of its own; an engine that owns the game's pool answers with it here. */
+    public static SharedWorkers sharedWorkers() {
+        return null;
+    }
+
+    private final SharedWorkers shared;
+    private final Deque<ChunkBuildContext> freeContexts = new ConcurrentLinkedDeque<>();
+    private final AtomicInteger running = new AtomicInteger();
+
     public ChunkBuilder(ClientLevel world, ChunkVertexType vertexType) {
         GlobalChunkBuildContext.setMainThread();
         ForgeBlockRenderer.init();
 
-        int count = getThreadCount();
+        // a thread count set by the player keeps meaning threads of the builder's own
+        this.shared = SodiumClientMod.options().performance.chunkBuilderThreads == 0 ? sharedWorkers() : null;
+
+        int count = this.shared != null ? 0 : getThreadCount();
+
+        if (this.shared != null) {
+            for (int i = 0; i < this.shared.parallelism(); i++) {
+                this.freeContexts.add(new ChunkBuildContext(world, vertexType));
+            }
+
+            LOGGER.info("Building on the shared pool of {} workers", this.shared.parallelism());
+        }
 
         for (int i = 0; i < count; i++) {
             ChunkBuildContext context = new ChunkBuildContext(world, vertexType);
@@ -60,7 +89,9 @@ public class ChunkBuilder {
             this.threads.add(thread);
         }
 
-        LOGGER.info("Started {} worker threads", this.threads.size());
+        if (this.shared == null) {
+            LOGGER.info("Started {} worker threads", this.threads.size());
+        }
 
         this.localContext = new ChunkBuildContext(world, vertexType);
     }
@@ -70,7 +101,7 @@ public class ChunkBuilder {
      * spawn more tasks than the budget allows, it will block until resources become available.
      */
     public int getSchedulingBudget() {
-        return Math.max(0, (this.threads.size() * TASK_QUEUE_LIMIT_PER_WORKER) - this.queue.size());
+        return Math.max(0, (this.getTotalThreadCount() * TASK_QUEUE_LIMIT_PER_WORKER) - this.queue.size());
     }
 
     /**
@@ -107,6 +138,13 @@ public class ChunkBuilder {
         }
 
         this.threads.clear();
+
+        // builds still running on the shared pool: as with the joined threads, none outlives this call
+        while (this.running.get() != 0) {
+            Thread.yield();
+        }
+
+        this.freeContexts.clear();
     }
 
     public <TASK extends ChunkBuilderTask<OUTPUT>, OUTPUT> ChunkJobTyped<TASK, OUTPUT> scheduleTask(TASK task, boolean important,
@@ -122,7 +160,39 @@ public class ChunkBuilder {
 
         this.queue.add(job, important);
 
+        if (this.shared != null) {
+            this.shared.executor().execute(this::runNextShared);
+        }
+
         return job;
+    }
+
+    /** One submission per queued job; a job stolen or cancelled meanwhile leaves its submission with nothing to do. */
+    private void runNextShared() {
+        this.running.getAndIncrement();
+
+        try {
+            ChunkJob job = this.queue.pollJob();
+
+            if (job == null) {
+                return;
+            }
+
+            ChunkBuildContext context = this.freeContexts.pop();
+            this.busyThreadCount.getAndIncrement();
+            GlobalChunkBuildContext.bindWorker(context);
+
+            try {
+                job.execute(context);
+            } finally {
+                GlobalChunkBuildContext.bindWorker(null);
+                context.cleanup();
+                this.freeContexts.push(context);
+                this.busyThreadCount.decrementAndGet();
+            }
+        } finally {
+            this.running.decrementAndGet();
+        }
     }
 
     /**
@@ -176,7 +246,7 @@ public class ChunkBuilder {
     }
 
     public int getTotalThreadCount() {
-        return this.threads.size();
+        return this.shared != null ? this.shared.parallelism() : this.threads.size();
     }
 
     private static class WorkerThread extends Thread implements GlobalChunkBuildContext.Holder {

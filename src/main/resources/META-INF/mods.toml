@@ -8,7 +8,7 @@ version="${file.jarVersion}"
 displayName="Embium"
 displayURL="https://github.com/Siirio/embium"
 description='''
-A performance-focused chunk renderer, made beside Sleepium Continued. UNOFFICIAL modified version of Emberbium by Misanthropy: not made or supported by the authors of the code it is based on.
+A performance-focused chunk renderer, made beside Sleepium Continued. Modified version of Emberbium by Misanthropy: not made or supported by the authors of the code it is based on.
 Changed with heavy AI help.
 
 The mod id remains "embeddium" so that existing add-ons continue to work. Install it in place of any other build with that id.

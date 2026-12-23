@@ -222,11 +222,11 @@ public class EmbyConfig {
       tileEntityDistanceCulling = BUILDER.comment(new String[]{"Toggles distance culling for Block Entities", "Maybe you use another mod for that :("})
          .define("enable", true);
       tileEntityCullingDistanceX = BUILDER.comment(
-            new String[]{"Configure horizontal max distance before cull Block entities", "Value is squared, default was 64^2 (or 64x64)"}
+            new String[]{"Configure horizontal max distance before cull Block entities", "Squared distance in blocks, default 48 x 48"}
          )
-         .defineInRange("cullingMaxDistanceX", 4096, 0, Integer.MAX_VALUE);
+         .defineInRange("cullingMaxDistanceX", 48 * 48, 0, Integer.MAX_VALUE);
       tileEntityCullingDistanceY = BUILDER.comment(new String[]{"Configure vertical max distance before cull Block entities", "Value is raw"})
-         .defineInRange("cullingMaxDistanceY", 32, 0, 512);
+         .defineInRange("cullingMaxDistanceY", 20, 0, 512);
       tileEntityWhitelist = BUILDER.comment(
             new String[]{
                "List of all Block Entities to be ignored by distance culling",
@@ -243,11 +243,11 @@ public class EmbyConfig {
       entityDistanceCulling = BUILDER.comment(new String[]{"Toggles distance culling for entities", "Maybe you use another mod for that :("})
          .define("enable", true);
       entityCullingDistanceX = BUILDER.comment(
-            new String[]{"Configure horizontal max distance before cull entities", "Value is squared, default was 64^2 (or 64x64)"}
+            new String[]{"Configure horizontal max distance before cull entities", "Squared distance in blocks, default 48 x 48"}
          )
-         .defineInRange("cullingMaxDistanceX", 4096, 0, Integer.MAX_VALUE);
+         .defineInRange("cullingMaxDistanceX", 48 * 48, 0, Integer.MAX_VALUE);
       entityCullingDistanceY = BUILDER.comment(new String[]{"Configure vertical max distance before cull entities", "Value is raw"})
-         .defineInRange("cullingMaxDistanceY", 32, 0, 512);
+         .defineInRange("cullingMaxDistanceY", 20, 0, 512);
       entityWhitelist = BUILDER.comment(
             new String[]{
                "List of all Entities to be ignored by distance culling",

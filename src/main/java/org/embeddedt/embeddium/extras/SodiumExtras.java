@@ -19,7 +19,8 @@ public final class SodiumExtras {
 
     /** false when the separate mod is installed: it does this work then */
     public static boolean active() {
-        return FMLLoader.getLoadingModList().getModFileById("sodiumextras") == null;
+        var mods = FMLLoader.getLoadingModList();
+        return mods.getModFileById("sodiumextras") == null && mods.getModFileById("sodium_extras") == null;
     }
 
     public static void init() {

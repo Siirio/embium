@@ -1,7 +1,12 @@
 package org.embeddedt.embeddium.extras.bakedbe.compat;
 
 import org.embeddedt.embeddium.extras.bakedbe.BakedBlockEntities;
+import org.embeddedt.embeddium.extras.bakedbe.compat.amendments.AmendmentsCompat;
 import org.embeddedt.embeddium.extras.bakedbe.compat.biomeswevegone.BiomesWeveGoneCompat;
+import org.embeddedt.embeddium.extras.bakedbe.compat.framedblocks.FramedBlocksCompat;
+import org.embeddedt.embeddium.extras.bakedbe.compat.lootr.LootrCompat;
+import org.embeddedt.embeddium.extras.bakedbe.compat.pipez.PipezCompat;
+import org.embeddedt.embeddium.extras.bakedbe.compat.twilightforest.TwilightForestCompat;
 import org.embeddedt.embeddium.extras.bakedbe.compat.blueprint.BlueprintCompat;
 import org.embeddedt.embeddium.extras.bakedbe.compat.fancyworldanimations.FancyWorldAnimationsCompat;
 import org.embeddedt.embeddium.extras.bakedbe.compat.emf.EMFCompat;
@@ -19,9 +24,15 @@ public class ModCompat {
    private static final boolean isIrisLoaded = PlatformHelper.isModLoaded("iris") || PlatformHelper.isModLoaded("oculus");
    private static final boolean isSodiumLoaded = PlatformHelper.isModLoaded("sodium") || PlatformHelper.isModLoaded("embeddium");
    private static boolean isEMFLoaded = PlatformHelper.isModLoaded("entity_model_features");
+   private static final boolean isAmendmentsLoaded = PlatformHelper.isModLoaded("amendments");
    private static final List<String> incompatibleMods = Arrays.asList("vulkanmod", "optifine", "optifabric");
 
    public static void init() {
+      runSafe("lootr", () -> LootrCompat.init());
+      runSafe("pipez", () -> PipezCompat.init());
+      runSafe("twilightforest", () -> TwilightForestCompat.init());
+      runSafe("framedblocks", () -> FramedBlocksCompat.init());
+      runSafe("amendments", () -> AmendmentsCompat.init());
       runSafe("blueprint", () -> BlueprintCompat.init());
       runSafe("entityculling", () -> EntityCullingCompat.init());
       runSafe("vanillabackport", () -> VanillaBackportCompat.init());
@@ -41,6 +52,10 @@ public class ModCompat {
    }
 
    public static void onWorldLoad() {
+   }
+
+   public static boolean isAmendmentsLoaded() {
+      return isAmendmentsLoaded;
    }
 
    public static boolean isIrisLoaded() {

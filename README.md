@@ -1,4 +1,4 @@
-# Embium (unofficial)
+# Embium
 
 A chunk renderer for Minecraft 1.20.1 Forge, Java 17, client only. Built on
 [Emberbium](https://github.com/shuttheirprayer/Emberbium) by Misanthropy (a fork of Embeddium, the Forge port of

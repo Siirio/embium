@@ -31,12 +31,19 @@ public class MixinConfig {
         this.addMixinRule("core", true); // TODO: Don't actually allow the user to disable this
 
         this.addMixinRule("extras", true);
+        this.addMixinRule("extras.culling", true);
+        this.addMixinRule("extras.bakedbe.widths", true);
         for (String extra : new String[] {"borderless", "cloudheight", "darkness", "entitydistance", "fontshadow", "fps", "language", "togglefog", "bakedbe"}) {
             this.addMixinRule("extras." + extra, true);
+        }
+        // Patches for another mod's classes: on only when that mod is installed
+        for (String mod : new String[] {"framedblocks", "lootr", "pipez"}) {
+            this.addMixinRule("extras.bakedbe.blockentity.compat." + mod, isModLoaded(mod));
         }
         this.addMixinRule("features", true);
 
         this.addMixinRule("features.gui", true);
+        this.addMixinRule("features.gui.toasts", true);
 
         this.addMixinRule("features.gui.hooks", true);
         this.addMixinRule("features.gui.hooks.console", true);
@@ -50,12 +57,14 @@ public class MixinConfig {
         this.addMixinRule("features.options", true);
         this.addMixinRule("features.options.overlays", true);
         this.addMixinRule("features.options.render_layers", true);
+        this.addMixinRule("features.options.render_scale", true);
         this.addMixinRule("features.options.weather", true);
 
         this.addMixinRule("features.render", true);
 
         this.addMixinRule("features.render.entity", true);
         this.addMixinRule("features.render.entity.cull", true);
+        this.addMixinRule("features.render.entity.item_lod", true);
         this.addMixinRule("features.render.entity.fast_render", true);
         this.addMixinRule("features.render.entity.shadow", true);
 
@@ -76,6 +85,7 @@ public class MixinConfig {
         this.addMixinRule("features.render.particle", true);
 
         this.addMixinRule("features.render.world", true);
+        this.addMixinRule("features.render.world.breaking", true);
         this.addMixinRule("features.render.world.clouds", true);
         this.addMixinRule("features.render.world.sky", true);
 
@@ -112,6 +122,12 @@ public class MixinConfig {
     }
 
     private void applyBuiltInCompatOverrides() {
+        disableIfModPresent("immediatelyfast", "extras.bakedbe.widths");
+        disableIfModPresent("flerovium", "extras.culling");
+        disableIfModPresent("valkyrienskies", "extras.culling");
+        disableIfModPresent("flerovium", "features.render.entity.item_lod");
+        disableIfModPresent("flerovium", "features.render.world.breaking");
+        disableIfModPresent("badoptimizations", "features.gui.toasts");
         for (String mod : org.embeddedt.embeddium.extras.bakedbe.BakedBlockEntitiesGate.YIELDS_TO) {
             disableIfModPresent(mod, "extras.bakedbe");
         }

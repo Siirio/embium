@@ -129,7 +129,7 @@ public class RenderRegionManager {
         for (PendingSectionUpload upload : uploads) {
             var storage = region.createStorage(upload.pass);
             storage.setMeshes(upload.section.getSectionIndex(),
-                    upload.vertexUpload.getResult(), upload.indexUpload != null ? upload.indexUpload.getResult() : null, upload.meshData.getVertexRanges());
+                    upload.vertexUpload.getResult(), upload.indexUpload != null ? upload.indexUpload.getResult() : null, upload.meshData.getVertexRanges(), upload.meshData.getBounds());
         }
     }
 

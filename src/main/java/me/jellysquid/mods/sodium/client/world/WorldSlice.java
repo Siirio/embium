@@ -166,7 +166,15 @@ public class WorldSlice implements BlockAndTintGetter, BiomeColorView, FabricBlo
         }
     }
 
+    private final org.embeddedt.embeddium.extras.leaves.LeafCulling.Cache leafCache =
+            new org.embeddedt.embeddium.extras.leaves.LeafCulling.Cache();
+
+    public org.embeddedt.embeddium.extras.leaves.LeafCulling.Cache leafCache() {
+        return leafCache;
+    }
+
     public void copyData(ChunkRenderContext context) {
+        leafCache.reset(context.getOrigin());
         this.originX = (context.getOrigin().getX() - NEIGHBOR_CHUNK_RADIUS) << 4;
         this.originY = (context.getOrigin().getY() - NEIGHBOR_CHUNK_RADIUS) << 4;
         this.originZ = (context.getOrigin().getZ() - NEIGHBOR_CHUNK_RADIUS) << 4;

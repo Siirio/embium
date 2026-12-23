@@ -13,6 +13,10 @@ public final class MultiDrawBatch {
     public final long pElementPointer;
     public final long pElementCount;
     public final long pBaseVertex;
+    /** The section each command draws, in its region: the GL call does not read it, GPU culling does. */
+    public final long pSectionIndex;
+    /** The box of that section's mesh (SectionBounds), for the same reader. */
+    public final long pBounds;
 
     private final int capacity;
 
@@ -24,6 +28,8 @@ public final class MultiDrawBatch {
 
         this.pElementCount = MemoryUtil.nmemAlignedAlloc(32, (long) capacity * Integer.BYTES);
         this.pBaseVertex = MemoryUtil.nmemAlignedAlloc(32, (long) capacity * Integer.BYTES);
+        this.pSectionIndex = MemoryUtil.nmemAlignedAlloc(32, (long) capacity * Integer.BYTES);
+        this.pBounds = MemoryUtil.nmemAlignedAlloc(32, (long) capacity * Integer.BYTES);
 
         this.capacity = capacity;
     }
@@ -40,10 +46,25 @@ public final class MultiDrawBatch {
         this.size = 0;
     }
 
+    public void copyFrom(MultiDrawBatch source) {
+        if (source.size > this.capacity) {
+            throw new IllegalArgumentException("source holds " + source.size + " commands, capacity is " + this.capacity);
+        }
+
+        MemoryUtil.memCopy(source.pElementPointer, this.pElementPointer, (long) source.size * Pointer.POINTER_SIZE);
+        MemoryUtil.memCopy(source.pElementCount, this.pElementCount, (long) source.size * Integer.BYTES);
+        MemoryUtil.memCopy(source.pBaseVertex, this.pBaseVertex, (long) source.size * Integer.BYTES);
+        MemoryUtil.memCopy(source.pSectionIndex, this.pSectionIndex, (long) source.size * Integer.BYTES);
+        MemoryUtil.memCopy(source.pBounds, this.pBounds, (long) source.size * Integer.BYTES);
+        this.size = source.size;
+    }
+
     public void delete() {
         MemoryUtil.nmemAlignedFree(this.pElementPointer);
         MemoryUtil.nmemAlignedFree(this.pElementCount);
         MemoryUtil.nmemAlignedFree(this.pBaseVertex);
+        MemoryUtil.nmemAlignedFree(this.pSectionIndex);
+        MemoryUtil.nmemAlignedFree(this.pBounds);
     }
 
     public boolean isEmpty() {

@@ -3,6 +3,8 @@ package org.embeddedt.embeddium.extras.leaves;
 import me.jellysquid.mods.sodium.client.gui.options.TextProvider;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.SectionPos;
+import me.jellysquid.mods.sodium.client.world.WorldSlice;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.LeavesBlock;
@@ -35,8 +37,49 @@ public final class LeafCulling {
      * Leaves or solid blocks on every side; the aggressive mode looks at the four horizontal sides only.
      */
     public static boolean enclosed(BlockGetter view, BlockPos pos, Quality quality) {
-        BlockPos.MutableBlockPos neighbor = new BlockPos.MutableBlockPos();
-        for (Direction side : Direction.values()) {
+        if (view instanceof WorldSlice slice && quality.isSolid()) {
+            return slice.leafCache().test(view, pos, quality);
+        }
+        return scan(view, pos, quality, new BlockPos.MutableBlockPos());
+    }
+
+    // A worker owns one immutable snapshot at a time. A face may query one cell outside its section.
+    public static final class Cache {
+        private final byte[] results = new byte[18 * 18 * 18];
+        private final BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+        private int x, y, z;
+        private Quality mode;
+
+        public void reset(SectionPos origin) {
+            x = origin.minBlockX() - 1;
+            y = origin.minBlockY() - 1;
+            z = origin.minBlockZ() - 1;
+            mode = null;
+        }
+
+        boolean test(BlockGetter view, BlockPos pos, Quality quality) {
+            int dx = pos.getX() - x, dy = pos.getY() - y, dz = pos.getZ() - z;
+            if (dx < 0 || dx >= 18 || dy < 0 || dy >= 18 || dz < 0 || dz >= 18) {
+                return scan(view, pos, quality, cursor);
+            }
+            if (quality != mode) {
+                java.util.Arrays.fill(results, (byte) 0);
+                mode = quality;
+            }
+            int key = (dy * 18 + dz) * 18 + dx;
+            byte value = results[key];
+            if (value == 0) {
+                value = (byte) (scan(view, pos, quality, cursor) ? 1 : 2);
+                results[key] = value;
+            }
+            return value == 1;
+        }
+    }
+
+    private static final Direction[] SIDES = Direction.values();
+
+    private static boolean scan(BlockGetter view, BlockPos pos, Quality quality, BlockPos.MutableBlockPos neighbor) {
+        for (Direction side : SIDES) {
             if (quality == Quality.SOLID_AGGRESSIVE && side.getAxis() == Direction.Axis.Y) continue;
             neighbor.setWithOffset(pos, side);
             BlockState state = view.getBlockState(neighbor);

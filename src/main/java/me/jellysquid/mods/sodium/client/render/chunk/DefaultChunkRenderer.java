@@ -160,7 +160,7 @@ public class DefaultChunkRenderer extends ShaderChunkRenderer {
         }
 
         if (culled) {
-            this.culling.draw(commandList, shader, this.activeProgram.handle());
+            this.culling.draw(commandList, shader);
         }
 
         super.end(renderPass);
@@ -270,8 +270,11 @@ public class DefaultChunkRenderer extends ShaderChunkRenderer {
                 addDrawCommands(batch, pMeshData, slices, indexPointerMask);
             }
 
+            int bounds = renderDataStorage.getBounds(sectionIndex);
+
             for (int command = first; command < batch.size; command++) {
                 MemoryUtil.memPutInt(batch.pSectionIndex + ((long) command << 2), sectionIndex);
+                MemoryUtil.memPutInt(batch.pBounds + ((long) command << 2), bounds);
             }
         }
     }

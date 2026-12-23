@@ -29,12 +29,22 @@ final class DepthPyramid {
                 ivec2 p = ivec2(gl_GlobalInvocationID.xy);
                 if (p.x >= dstSize.x || p.y >= dstSize.y) return;
                 ivec2 s = p * 2;
-                // an odd source edge folds into the last texel
-                int ex = (p.x == dstSize.x - 1 && (srcSize.x & 1) == 1) ? 2 : 1;
-                int ey = (p.y == dstSize.y - 1 && (srcSize.y & 1) == 1) ? 2 : 1;
-                float m = 0.0;
-                for (int y = 0; y <= ey; y++)
-                    for (int x = 0; x <= ex; x++) m = max(m, texelFetch(src, min(s + ivec2(x, y), srcSize - 1), srcLevel).r);
+                // Four fixed reads for interior tiles. The last tile also covers any odd edge.
+                ivec2 last = srcSize - 1;
+                ivec2 b = min(s + 1, last);
+                float m = max(max(texelFetch(src, s, srcLevel).r, texelFetch(src, ivec2(b.x, s.y), srcLevel).r),
+                              max(texelFetch(src, ivec2(s.x, b.y), srcLevel).r, texelFetch(src, b, srcLevel).r));
+                bool extraX = p.x == dstSize.x - 1 && b.x < last.x;
+                bool extraY = p.y == dstSize.y - 1 && b.y < last.y;
+                if (extraX) {
+                    m = max(m, texelFetch(src, ivec2(last.x, s.y), srcLevel).r);
+                    m = max(m, texelFetch(src, ivec2(last.x, b.y), srcLevel).r);
+                }
+                if (extraY) {
+                    m = max(m, texelFetch(src, ivec2(s.x, last.y), srcLevel).r);
+                    m = max(m, texelFetch(src, ivec2(b.x, last.y), srcLevel).r);
+                    if (extraX) m = max(m, texelFetch(src, last, srcLevel).r);
+                }
                 imageStore(dst, p, vec4(m));
             }
             """;
@@ -79,6 +89,13 @@ final class DepthPyramid {
     void build(int depth, int width, int height) {
         int active = GlStateManager._getActiveTexture();
         GL13C.glActiveTexture(GL13C.GL_TEXTURE0 + UNIT);
+        // image unit 0 is a shader pack's too: what it holds is put back
+        int image = GL30C.glGetIntegeri(GL42C.GL_IMAGE_BINDING_NAME, 0);
+        int imageLevel = GL30C.glGetIntegeri(GL42C.GL_IMAGE_BINDING_LEVEL, 0);
+        boolean imageLayered = GL30C.glGetIntegeri(GL42C.GL_IMAGE_BINDING_LAYERED, 0) != 0;
+        int imageLayer = GL30C.glGetIntegeri(GL42C.GL_IMAGE_BINDING_LAYER, 0);
+        int imageAccess = GL30C.glGetIntegeri(GL42C.GL_IMAGE_BINDING_ACCESS, 0);
+        int imageFormat = GL30C.glGetIntegeri(GL42C.GL_IMAGE_BINDING_FORMAT, 0);
 
         if (this.texture == 0 || width != this.width || height != this.height) {
             this.allocate(width, height);
@@ -115,7 +132,7 @@ final class DepthPyramid {
         }
 
         GL42C.glMemoryBarrier(GL42C.GL_TEXTURE_FETCH_BARRIER_BIT);
-        GL42C.glBindImageTexture(0, 0, 0, false, 0, GL15C.GL_WRITE_ONLY, GL30C.GL_R32F);
+        GL42C.glBindImageTexture(0, image, imageLevel, imageLayered, imageLayer, imageAccess, imageFormat);
         GL11C.glBindTexture(GL11C.GL_TEXTURE_2D, 0);
         GL33C.glBindSampler(UNIT, 0);
         GL13C.glActiveTexture(active);

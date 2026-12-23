@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import org.embeddedt.embeddium.extras.bakedbe.BakedBlockEntities;
 import org.embeddedt.embeddium.extras.bakedbe.compat.ModCompat;
+import org.embeddedt.embeddium.extras.bakedbe.compat.amendments.AmendmentsCompat;
 import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.renderer.Sheets;
@@ -22,6 +23,10 @@ public class SignUtil {
    }
 
    public static ModelLayerLocation getModelLayerLocation(BlockState state) {
+      // Amendments draws such a sign with its own block model: nothing of the sign renderer to bake
+      if (ModCompat.isAmendmentsLoaded() && AmendmentsCompat.isPixelConsistentSign(state)) {
+         return BakedBlockEntities.EMPTY_MODEL_LAYER_LOCATION;
+      }
       return ModelLayers.createSignModelName(SignBlock.getWoodType(state.getBlock()));
    }
 

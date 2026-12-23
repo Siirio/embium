@@ -27,6 +27,7 @@ import net.minecraft.network.chat.Style;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraftforge.fml.loading.FMLLoader;
 import org.embeddedt.embeddium.api.OptionGUIConstructionEvent;
+import net.minecraft.resources.ResourceLocation;
 import org.embeddedt.embeddium.gui.EmbeddiumVideoOptionsScreen;
 import org.embeddedt.embeddium.util.PlatformUtil;
 import org.jetbrains.annotations.Nullable;
@@ -83,6 +84,7 @@ public class SodiumOptionsGUI extends Screen implements ScreenPromptable {
         this.pages.add(new org.embeddedt.embeddium.extras.foundation.embeddium.pages.MayDifferPage());
 
         OptionGUIConstructionEvent.BUS.post(new OptionGUIConstructionEvent(this.pages));
+        keepPageIds(this.pages);
     }
 
     private void checkPromptTimers() {
@@ -135,6 +137,24 @@ public class SodiumOptionsGUI extends Screen implements ScreenPromptable {
         } catch (IOException e) {
             SodiumClientMod.logger()
                     .error("Failed to update config file", e);
+        }
+    }
+
+    /**
+     * Sodium Options API guesses a page's mod from whoever opened the screen and lists the pages by that guess, which
+     * files the renderer's own pages under an unrelated mod's collapsed header (CorgiLib in All the Mods 9). Each page
+     * knows its mod: hand it over. Without that mod there is no such method and nothing happens.
+     */
+    private static void keepPageIds(List<OptionPage> pages) {
+        for (OptionPage page : pages) {
+            try {
+                page.getClass().getMethod("sodiumOptionsAPI$setId", ResourceLocation.class)
+                        .invoke(page, new ResourceLocation(page.getId().getModId(), page.getId().getPath()));
+            } catch (NoSuchMethodException e) {
+                return;
+            } catch (ReflectiveOperationException e) {
+                SodiumClientMod.logger().warn("Could not set the id of option page '{}'", page.getName().getString(), e);
+            }
         }
     }
 

@@ -27,6 +27,12 @@ public interface ChunkRenderer {
      */
     void delete(CommandList commandList);
 
+    /**
+     * Tells the renderer which frame the passes that follow belong to; the number differs from frame to frame.
+     */
+    default void beginFrame(int frame) {
+    }
+
     default void setSectionDistanceRange(int min, int max) {
     }
 

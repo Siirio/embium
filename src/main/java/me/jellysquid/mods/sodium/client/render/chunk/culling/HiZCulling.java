@@ -1,5 +1,6 @@
 package me.jellysquid.mods.sodium.client.render.chunk.culling;
 
+import java.lang.reflect.Field;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import me.jellysquid.mods.sodium.client.gl.device.CommandList;
 import me.jellysquid.mods.sodium.client.gl.device.DrawCommandList;
@@ -30,20 +31,22 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Occlusion culling of the chunk multi-draws on the GPU, against a depth pyramid. -Dembeddium.gpuCulling=true.
+ * Occlusion culling of the chunk multi-draws on the GPU, against a depth pyramid. On unless -Dembeddium.noGpuCulling=true.
  *
  * <p>A compute shader copies a pass's draw commands into indirect buffers, with an instance count of 0 for those it
  * leaves out, so the draws keep their order. An opaque pass goes in two phases: first the sections that were visible
  * last frame; then, against the depth they left, every section is tested and those visible now that the first phase
- * did not draw follow. Every visible section is drawn in one of the two. A translucent pass must not be reordered: it
- * is tested once, against the pyramid of the opaque passes before it from the same view.
+ * did not draw follow. Every visible section is drawn in one of the two. That builds the frame's one pyramid: any pass
+ * after it from the same view into the same depth texture - the other opaque layers, the translucent one, which must
+ * not be reordered - is tested once against it. Depth only gets nearer within a view, so an older pyramid leaves out
+ * less, never more.
  *
  * <p>Used only when the pass draws into a frame buffer with a depth texture: the game's own frame, or the one a shader
- * pack draws its terrain into (it is read there as the pack wrote it). The caller keeps it out of shadow passes and
- * fading regions.
+ * pack draws its terrain into (it is read there as the pack wrote it), with the viewport over the whole texture. The
+ * caller keeps it out of shadow passes and fading regions. A section is tested with the box of its mesh's vertices.
  */
 public final class HiZCulling {
-    public static final boolean ENABLED = Boolean.getBoolean("embeddium.gpuCulling");
+    public static final boolean ENABLED = !Boolean.getBoolean("embeddium.noGpuCulling");
 
     /** bytes of a DrawElementsIndirectCommand: count, instances, first index, base vertex, base instance */
     private static final int COMMAND = 20;
@@ -51,7 +54,8 @@ public final class HiZCulling {
     private static final int REGION = 16;
     /** visibility slots: a region by its coordinates, wrapped (16 x 8 x 16 regions), times its sections */
     private static final int SLOTS = 16 * 8 * 16 * RenderRegion.REGION_SIZE;
-    private static final int BINDING = 4;
+    /** how many storage buffer binding points the culling takes, the last ones the driver has: packs count from 0 */
+    private static final int BINDINGS = 6;
 
     /** a frame number no frame has: nothing recorded yet */
     private static final int NO_FRAME = Integer.MIN_VALUE;
@@ -62,20 +66,24 @@ public final class HiZCulling {
             #version 430
             layout(local_size_x = 64) in;
             struct Region { vec3 origin; uint firstSlot; };
-            layout(std430, binding = 4) buffer InCommands { uint inWords[]; };
-            layout(std430, binding = 5) buffer Regions { Region regions[]; };
-            layout(std430, binding = 6) buffer VisibleBefore { uint before[]; };
-            layout(std430, binding = 7) buffer VisibleNow { uint now[]; };
-            layout(std430, binding = 8) buffer OutCommands { uint outWords[]; };
+            layout(std430, binding = BINDING_0) buffer InCommands { uint inWords[]; };
+            layout(std430, binding = BINDING_1) buffer Regions { Region regions[]; };
+            layout(std430, binding = BINDING_2) buffer VisibleBefore { uint before[]; };
+            layout(std430, binding = BINDING_3) buffer VisibleNow { uint now[]; };
+            layout(std430, binding = BINDING_4) buffer OutCommands { uint outWords[]; };
+            layout(std430, binding = BINDING_5) buffer Bounds { uint bounds[]; };
             uniform uint commands, outBase;
             uniform int phase, levels;
             uniform mat4 viewProj;
             uniform sampler2D pyramid;
             uniform vec2 depthSize;
 
-            // the section box at o, 2 blocks of margin for models past it and animated vertices
-            bool visible(vec3 o) {
-                vec3 mn = o - 2.0, mx = o + 18.0;
+            // the mesh box of the section at o, 2 blocks of margin for vertices a shader animates
+            bool visible(vec3 o, uint box) {
+                if (box == 0xffffffffu) return true;   // a mesh of unknown extent
+                vec3 lo = vec3(box & 31u, (box >> 5) & 31u, (box >> 10) & 31u) - 8.0;
+                vec3 hi = vec3((box >> 15) & 31u, (box >> 20) & 31u, (box >> 25) & 31u) - 7.0;
+                vec3 mn = o + lo - 2.0, mx = o + hi + 2.0;
                 vec2 smin = vec2(1e9), smax = vec2(-1e9);
                 float zmin = 1e9;
                 for (int k = 0; k < 8; k++) {
@@ -119,7 +127,7 @@ public final class HiZCulling {
                 } else {
                     // LocalSectionIndex
                     vec3 local = vec3((section >> 5) & 7u, section & 3u, (section >> 2) & 7u) * 16.0;
-                    bool v = visible(region.origin + local);
+                    bool v = visible(region.origin + local, bounds[i]);
                     if (phase == 2) now[slot] = v ? 1u : 0u;
                     emit = v && (phase == 0 || before[slot] == 0u);
                 }
@@ -135,9 +143,10 @@ public final class HiZCulling {
     private record Draw(GlTessellation tessellation, float x, float y, float z, int first, int count) {}
 
     private final ComputeProgram cull;
+    private final int binding;
     private final DepthPyramid pyramid;
     private final int uCommands, uOutBase, uPhase, uLevels, uViewProj, uDepthSize;
-    private final int commandBuffer, regionBuffer;
+    private final int commandBuffer, regionBuffer, boundsBuffer;
     private final int[] visibility = new int[2];
 
     private int current;
@@ -150,12 +159,15 @@ public final class HiZCulling {
     private final List<Draw> draws = new ArrayList<>();
     private long commandData = MemoryUtil.nmemAlloc(COMMAND * 4096L);
     private int commandCapacity = 4096;
+    private long boundsData = MemoryUtil.nmemAlloc(Integer.BYTES * 4096L);
     private int commandCount;
     private long regionData = MemoryUtil.nmemAlloc(REGION * 256L);
     private int regionCapacity = 256;
 
-    private boolean ordered;
+    /** whether the pass being collected is tested once, against the pyramid an earlier pass of the frame built */
+    private boolean reuses;
     private boolean pyramidValid;
+    private int pyramidDepth;
     /** the frame the pyramid was built in: only passes of that frame read it */
     private int pyramidFrame = NO_FRAME;
     private final Matrix4f viewProj = new Matrix4f();
@@ -163,8 +175,9 @@ public final class HiZCulling {
     private double cameraX, cameraY, cameraZ;
     private double pyramidX, pyramidY, pyramidZ;
 
-    private HiZCulling(ComputeProgram cull, DepthPyramid pyramid) {
+    private HiZCulling(ComputeProgram cull, DepthPyramid pyramid, int binding) {
         this.cull = cull;
+        this.binding = binding;
         this.pyramid = pyramid;
         this.uCommands = cull.uniform("commands");
         this.uOutBase = cull.uniform("outBase");
@@ -179,6 +192,7 @@ public final class HiZCulling {
 
         this.commandBuffer = GL15C.glGenBuffers();
         this.regionBuffer = GL15C.glGenBuffers();
+        this.boundsBuffer = GL15C.glGenBuffers();
 
         for (int i = 0; i < 2; i++) {
             this.visibility[i] = GL15C.glGenBuffers();
@@ -195,11 +209,18 @@ public final class HiZCulling {
     public static HiZCulling create() {
         if (!GL.getCapabilities().OpenGL44
                 || GL11C.glGetInteger(GL20C.GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS) <= DepthPyramid.UNIT
-                || GL11C.glGetInteger(GL43C.GL_MAX_SHADER_STORAGE_BUFFER_BINDINGS) <= BINDING + 4) {
+                || GL11C.glGetInteger(GL43C.GL_MAX_SHADER_STORAGE_BUFFER_BINDINGS) < BINDINGS) {
             return null;
         }
 
-        ComputeProgram cull = ComputeProgram.compile("chunk culling", CULL);
+        int binding = GL11C.glGetInteger(GL43C.GL_MAX_SHADER_STORAGE_BUFFER_BINDINGS) - BINDINGS;
+        String source = CULL;
+
+        for (int i = 0; i < BINDINGS; i++) {
+            source = source.replace("BINDING_" + i, Integer.toString(binding + i));
+        }
+
+        ComputeProgram cull = ComputeProgram.compile("chunk culling", source);
 
         if (cull == null) {
             return null;
@@ -212,7 +233,7 @@ public final class HiZCulling {
             return null;
         }
 
-        return new HiZCulling(cull, pyramid);
+        return new HiZCulling(cull, pyramid, binding);
     }
 
     /**
@@ -231,18 +252,23 @@ public final class HiZCulling {
         this.cameraX = camera.x;
         this.cameraY = camera.y;
         this.cameraZ = camera.z;
-        this.ordered = pass.isReverseOrder();
 
-        if (this.ordered) {
-            if (!this.pyramidValid || this.pyramidFrame != frame || !this.viewProj.equals(this.pyramidViewProj) || camera.x != this.pyramidX
-                    || camera.y != this.pyramidY || camera.z != this.pyramidZ) {
-                return false;
-            }
-        } else if (frame != this.visibilityFrame) {
+        boolean ordered = pass.isReverseOrder();
+
+        if (!ordered && frame != this.visibilityFrame) {
             // a new frame: last frame's results become the ones to read, and last frame's pyramid is no one's
             this.visibilityFrame = frame;
             this.current ^= 1;
             this.pyramidValid = false;
+        }
+
+        this.reuses = this.pyramidValid && this.pyramidFrame == frame && this.pyramidDepth == this.depthTexture
+                && this.viewProj.equals(this.pyramidViewProj) && camera.x == this.pyramidX && camera.y == this.pyramidY
+                && camera.z == this.pyramidZ;
+
+        // a pass that must keep its order cannot be drawn in two phases
+        if (ordered && !this.reuses) {
+            return false;
         }
 
         this.draws.clear();
@@ -262,7 +288,7 @@ public final class HiZCulling {
             this.depthTexture = target.getDepthTextureId();
             this.depthWidth = target.width;
             this.depthHeight = target.height;
-            return true;
+            return coversViewport(target.width, target.height);
         }
 
         if (framebuffer == 0) {
@@ -290,7 +316,8 @@ public final class HiZCulling {
         int height = GL11C.glGetTexLevelParameteri(GL11C.GL_TEXTURE_2D, 0, GL11C.GL_TEXTURE_HEIGHT);
         GL11C.glBindTexture(GL11C.GL_TEXTURE_2D, previous);
 
-        if (width <= 0 || height <= 0) {
+        // the test reads the pyramid at the screen position a box projects to: true only over the whole texture
+        if (width <= 0 || height <= 0 || !coversViewport(width, height)) {
             return false;
         }
 
@@ -298,6 +325,15 @@ public final class HiZCulling {
         this.depthWidth = width;
         this.depthHeight = height;
         return true;
+    }
+
+    private static boolean coversViewport(int width, int height) {
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            IntBuffer viewport = stack.mallocInt(4);
+            GL11C.glGetIntegerv(GL11C.GL_VIEWPORT, viewport);
+
+            return viewport.get(0) == 0 && viewport.get(1) == 0 && viewport.get(2) == width && viewport.get(3) == height;
+        }
     }
 
     /** A region's draws of the pass, with the camera-relative region offset they are drawn at. */
@@ -316,6 +352,8 @@ public final class HiZCulling {
             MemoryUtil.memPutInt(command + 12, MemoryUtil.memGetInt(batch.pBaseVertex + (long) i * Integer.BYTES));
             MemoryUtil.memPutInt(command + 16,
                     (entry << 8) | MemoryUtil.memGetInt(batch.pSectionIndex + (long) i * Integer.BYTES));
+            MemoryUtil.memPutInt(this.boundsData + (long) (this.commandCount + i) * Integer.BYTES,
+                    MemoryUtil.memGetInt(batch.pBounds + (long) i * Integer.BYTES));
         }
 
         int slot = ((region.getChunkX() >> 3) & 15) | (((region.getChunkZ() >> 3) & 15) << 4)
@@ -335,6 +373,7 @@ public final class HiZCulling {
         if (commands > this.commandCapacity) {
             this.commandCapacity = Math.max(commands, this.commandCapacity * 2);
             this.commandData = MemoryUtil.nmemRealloc(this.commandData, (long) this.commandCapacity * COMMAND);
+            this.boundsData = MemoryUtil.nmemRealloc(this.boundsData, (long) this.commandCapacity * Integer.BYTES);
         }
 
         if (regions > this.regionCapacity) {
@@ -344,19 +383,19 @@ public final class HiZCulling {
     }
 
     /**
-     * Culls and draws what {@link #add} collected. {@code shader} is the pass's bound program, {@code program} its
-     * handle: it is bound again around every draw phase and left bound.
+     * Culls and draws what {@link #add} collected. {@code shader} is the interface of the pass's program, which is the
+     * one in use (a shader mod's own, when it draws the pass): it is bound again around every draw phase and left bound.
      */
-    public void draw(CommandList commandList, ChunkShaderInterface shader, int program) {
+    public void draw(CommandList commandList, ChunkShaderInterface shader) {
         if (this.commandCount == 0) {
             return;
         }
 
         this.upload();
+        int program = GL11C.glGetInteger(GL20C.GL_CURRENT_PROGRAM);
 
-        if (this.ordered) {
+        if (this.reuses) {
             this.cullAndDraw(commandList, shader, program, PHASE_SINGLE);
-            this.pyramidValid = false;
         } else {
             this.cullAndDraw(commandList, shader, program, PHASE_PREVIOUS);
             this.buildPyramid();
@@ -374,6 +413,10 @@ public final class HiZCulling {
                 GL15C.GL_STREAM_DRAW);
         GL15C.glBindBuffer(GL43C.GL_SHADER_STORAGE_BUFFER, this.regionBuffer);
         GL15C.nglBufferData(GL43C.GL_SHADER_STORAGE_BUFFER, (long) this.draws.size() * REGION, this.regionData,
+                GL15C.GL_STREAM_DRAW);
+
+        GL15C.glBindBuffer(GL43C.GL_SHADER_STORAGE_BUFFER, this.boundsBuffer);
+        GL15C.nglBufferData(GL43C.GL_SHADER_STORAGE_BUFFER, (long) this.commandCount * Integer.BYTES, this.boundsData,
                 GL15C.GL_STREAM_DRAW);
 
         long bytes = 2L * this.commandCount * COMMAND;
@@ -410,24 +453,49 @@ public final class HiZCulling {
         GL42C.glMemoryBarrier(GL42C.GL_COMMAND_BARRIER_BIT | GL43C.GL_SHADER_STORAGE_BARRIER_BIT);
         GL15C.glBindBuffer(GL40C.GL_DRAW_INDIRECT_BUFFER, this.outBuffer);
 
+        int mode = drawMode();
+
         for (Draw draw : this.draws) {
             shader.setRegionOffset(draw.x, draw.y, draw.z);
 
             try (DrawCommandList ignored = commandList.beginTessellating(draw.tessellation)) {
-                GL43C.glMultiDrawElementsIndirect(GL11C.GL_TRIANGLES, GL11C.GL_UNSIGNED_INT,
+                GL43C.glMultiDrawElementsIndirect(mode, GL11C.GL_UNSIGNED_INT,
                         (outCommand + draw.first) * COMMAND, draw.count, COMMAND);
             }
+        }
+    }
+
+    /**
+     * A shader mod's program with tessellation stages takes patches. The shader mod swaps the mode in the draws of
+     * {@code GLRenderDevice}; these indirect draws do not pass there, so its flag is read here.
+     */
+    private static int drawMode() {
+        try {
+            return TESSELLATION != null && TESSELLATION.getBoolean(null) ? GL40C.GL_PATCHES : GL11C.GL_TRIANGLES;
+        } catch (IllegalAccessException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static final Field TESSELLATION = tessellationFlag();
+
+    private static Field tessellationFlag() {
+        try {
+            return Class.forName("net.irisshaders.iris.vertices.ImmediateState").getField("usingTessellation");
+        } catch (ReflectiveOperationException e) {
+            return null; // no shader mod of this kind
         }
     }
 
     private void dispatch(int phase, int outBase) {
         this.cull.use();
 
-        GL30C.glBindBufferBase(GL43C.GL_SHADER_STORAGE_BUFFER, BINDING, this.commandBuffer);
-        GL30C.glBindBufferBase(GL43C.GL_SHADER_STORAGE_BUFFER, BINDING + 1, this.regionBuffer);
-        GL30C.glBindBufferBase(GL43C.GL_SHADER_STORAGE_BUFFER, BINDING + 2, this.visibility[this.current ^ 1]);
-        GL30C.glBindBufferBase(GL43C.GL_SHADER_STORAGE_BUFFER, BINDING + 3, this.visibility[this.current]);
-        GL30C.glBindBufferBase(GL43C.GL_SHADER_STORAGE_BUFFER, BINDING + 4, this.outBuffer);
+        GL30C.glBindBufferBase(GL43C.GL_SHADER_STORAGE_BUFFER, this.binding, this.commandBuffer);
+        GL30C.glBindBufferBase(GL43C.GL_SHADER_STORAGE_BUFFER, this.binding + 1, this.regionBuffer);
+        GL30C.glBindBufferBase(GL43C.GL_SHADER_STORAGE_BUFFER, this.binding + 2, this.visibility[this.current ^ 1]);
+        GL30C.glBindBufferBase(GL43C.GL_SHADER_STORAGE_BUFFER, this.binding + 3, this.visibility[this.current]);
+        GL30C.glBindBufferBase(GL43C.GL_SHADER_STORAGE_BUFFER, this.binding + 4, this.outBuffer);
+        GL30C.glBindBufferBase(GL43C.GL_SHADER_STORAGE_BUFFER, this.binding + 5, this.boundsBuffer);
 
         GL30C.glUniform1ui(this.uCommands, this.commandCount);
         GL30C.glUniform1ui(this.uOutBase, outBase);
@@ -456,6 +524,7 @@ public final class HiZCulling {
         this.pyramid.build(this.depthTexture, this.depthWidth, this.depthHeight);
 
         this.pyramidValid = true;
+        this.pyramidDepth = this.depthTexture;
         this.pyramidFrame = this.visibilityFrame;
         this.pyramidViewProj.set(this.viewProj);
         this.pyramidX = this.cameraX;
@@ -468,6 +537,7 @@ public final class HiZCulling {
         this.pyramid.delete();
         GL15C.glDeleteBuffers(this.commandBuffer);
         GL15C.glDeleteBuffers(this.regionBuffer);
+        GL15C.glDeleteBuffers(this.boundsBuffer);
         GL15C.glDeleteBuffers(this.visibility);
 
         if (this.outBuffer != 0) {
@@ -476,5 +546,6 @@ public final class HiZCulling {
 
         MemoryUtil.nmemFree(this.commandData);
         MemoryUtil.nmemFree(this.regionData);
+        MemoryUtil.nmemFree(this.boundsData);
     }
 }

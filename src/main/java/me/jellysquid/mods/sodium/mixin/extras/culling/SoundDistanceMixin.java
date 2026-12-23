@@ -4,7 +4,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
-import net.minecraftforge.fml.loading.LoadingModList;
 import org.embeddedt.embeddium.extras.EmbyConfig;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -20,7 +19,7 @@ public class SoundDistanceMixin {
     @Inject(method = "playSound(DDDLnet/minecraft/sounds/SoundEvent;Lnet/minecraft/sounds/SoundSource;FFZJ)V", at = @At("HEAD"), cancellable = true)
     private void embeddium$skipUnheard(double x, double y, double z, SoundEvent sound, SoundSource source, float volume, float pitch,
                                        boolean distanceDelay, long seed, CallbackInfo ci) {
-        if (distanceDelay || !EmbyConfig.farSoundCullingCache || LoadingModList.get().getModFileById("valkyrienskies") != null) {
+        if (distanceDelay || !EmbyConfig.farSoundCullingCache) {
             return;
         }
 

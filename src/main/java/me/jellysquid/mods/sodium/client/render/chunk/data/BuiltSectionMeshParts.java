@@ -11,7 +11,15 @@ public class BuiltSectionMeshParts {
     private final NativeBuffer indexBuffer;
     private final TranslucentQuadAnalyzer.SortState sortState;
 
+    private final int bounds;
+
+    /** A mesh of unknown extent, as a resort's index data is. */
     public BuiltSectionMeshParts(NativeBuffer buffer, @Nullable NativeBuffer indexBuffer, TranslucentQuadAnalyzer.SortState sortState, VertexRange[] ranges) {
+        this(buffer, indexBuffer, sortState, ranges, SectionBounds.UNBOUNDED);
+    }
+
+    public BuiltSectionMeshParts(NativeBuffer buffer, @Nullable NativeBuffer indexBuffer, TranslucentQuadAnalyzer.SortState sortState, VertexRange[] ranges, int bounds) {
+        this.bounds = bounds;
         this.ranges = ranges;
         this.buffer = buffer;
         this.indexBuffer = indexBuffer;
@@ -29,6 +37,10 @@ public class BuiltSectionMeshParts {
 
     public VertexRange[] getVertexRanges() {
         return this.ranges;
+    }
+
+    public int getBounds() {
+        return this.bounds;
     }
 
     public TranslucentQuadAnalyzer.SortState getSortState() {

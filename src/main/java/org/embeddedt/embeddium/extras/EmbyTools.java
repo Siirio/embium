@@ -115,7 +115,7 @@ public class EmbyTools {
    }
 
    public static boolean isEntityWithinDistance(Player player, Entity entity, int maxHeight, int maxDistanceSquare) {
-      if (Math.abs(player.getY() - entity.getY() - 4.0) < maxHeight) {
+      if (Math.abs(player.getY() - entity.getY()) < maxHeight) {
          double x = player.getX() - entity.getX();
          double z = player.getZ() - entity.getZ();
          return x * x + z * z < maxDistanceSquare;
@@ -125,7 +125,7 @@ public class EmbyTools {
    }
 
    public static boolean isEntityWithinDistance(BlockPos bePos, Vec3 camVec, int maxHeight, int maxDistanceSquare) {
-      if (Math.abs(bePos.getY() - camVec.y - 4.0) < maxHeight) {
+      if (Math.abs(bePos.getY() - camVec.y) < maxHeight) {
          double x = bePos.getX() - camVec.x;
          double z = bePos.getZ() - camVec.z;
          return x * x + z * z < maxDistanceSquare;
@@ -135,7 +135,7 @@ public class EmbyTools {
    }
 
    public static boolean isEntityWithinDistance(Entity entity, double cameraX, double cameraY, double cameraZ, int maxHeight, int maxDistanceSquare) {
-      if (Math.abs(entity.getY() - cameraY - 4.0) < maxHeight) {
+      if (Math.abs(entity.getY() - cameraY) < maxHeight) {
          double x = entity.getX() - cameraX;
          double z = entity.getZ() - cameraZ;
          return x * x + z * z < maxDistanceSquare;

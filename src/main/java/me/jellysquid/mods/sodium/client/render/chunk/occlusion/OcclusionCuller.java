@@ -78,7 +78,10 @@ public class OcclusionCuller {
                     long visibility = section.getVisibilityData();
 
                     if (EmbyConfig.occlusionAngleCullingCache) {
-                        visibility = maskByViewAngle(viewport, section, visibility);
+                        var camera = viewport.getTransform();
+                        visibility = maskByViewAngle(Math.abs(camera.x - section.getCenterX()),
+                                Math.abs(camera.y - section.getCenterY()), Math.abs(camera.z - section.getCenterZ()),
+                                visibility);
                     }
 
                     connections = VisibilityEncoding.getConnections(visibility, section.getIncomingDirections());
@@ -109,10 +112,7 @@ public class OcclusionCuller {
      * A section can be looked straight through along an axis only where the camera is farthest from it along that axis;
      * the other pass-through paths are closed. (The rule of Flerovium by MoePus, LGPL-3.0.)
      */
-    private static long maskByViewAngle(Viewport viewport, RenderSection section, long visibility) {
-        double dx = Math.abs(viewport.getTransform().x - section.getCenterX());
-        double dy = Math.abs(viewport.getTransform().y - section.getCenterY());
-        double dz = Math.abs(viewport.getTransform().z - section.getCenterZ());
+    static long maskByViewAngle(double dx, double dy, double dz, long visibility) {
         long closed = 0L;
 
         if (dx < dy || dx < dz) {
@@ -217,7 +217,7 @@ public class OcclusionCuller {
     }
 
     @SuppressWarnings("ManualMinMaxCalculation") // we know what we are doing.
-    private static int nearestToZero(int min, int max) {
+    static int nearestToZero(int min, int max) {
         // this compiles to slightly better code than Math.min(Math.max(0, min), max)
         int clamped = 0;
         if (min > 0) { clamped = min; }
@@ -228,7 +228,7 @@ public class OcclusionCuller {
     // The bounding box of a chunk section must be large enough to contain all possible geometry within it. Block models
     // can extend outside a block volume by +/- 1.0 blocks on all axis. Additionally, we make use of a small epsilon
     // to deal with floating point imprecision during a frustum check (see GH#2132).
-    private static final float CHUNK_SECTION_SIZE = 8.0f /* chunk bounds */ + 1.0f /* maximum model extent */ + 0.125f /* epsilon */;
+    static final float CHUNK_SECTION_SIZE = 8.0f /* chunk bounds */ + 1.0f /* maximum model extent */ + 0.125f /* epsilon */;
 
     public static boolean isWithinFrustum(Viewport viewport, RenderSection section) {
         return viewport.isBoxVisible(section.getCenterX(), section.getCenterY(), section.getCenterZ(), CHUNK_SECTION_SIZE);
@@ -353,6 +353,11 @@ public class OcclusionCuller {
 
     private RenderSection getRenderSection(int x, int y, int z) {
         return this.sections.get(SectionPos.asLong(x, y, z));
+    }
+
+    /** Whether no mod has replaced the render distance rule. */
+    static boolean usesDefaultDistanceFilter() {
+        return DistanceFilterHolder.INSTANCE == RenderSectionDistanceFilter.DEFAULT;
     }
 
     public interface Visitor {

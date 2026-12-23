@@ -1,7 +1,6 @@
 package org.embeddedt.embeddium.render;
 
 import java.util.Set;
-import java.util.function.Predicate;
 
 /**
  * Parts Sleepium does in Embium's place, named in the property {@code sleepium.takes} that it sets while the mixin
@@ -15,10 +14,16 @@ public final class SleepiumTakeovers {
     /** set by Sleepium's builder mixin when its quad drawing applies; null otherwise */
     public static QuadSink quads;
 
-    @SuppressWarnings("unchecked")
     public static boolean takes(String what) {
         if (!TAKEN.contains(what)) return false;
         // Sleepium's answer whether its replacement really applies (it gives way to third mods)
-        return !(System.getProperties().get("sleepium.takes.applies") instanceof Predicate<?> applies) || ((Predicate<String>) applies).test(what);
+        try {
+            return (boolean) Class.forName("dev.lull.optsupport.Takeovers", true, SleepiumTakeovers.class.getClassLoader())
+                    .getMethod("applies", String.class).invoke(null, what);
+        } catch (ClassNotFoundException | NoSuchMethodException e) {
+            return true;   // a Sleepium without the question: its list is the answer
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Sleepium did not answer whether it takes " + what, e);
+        }
     }
 }

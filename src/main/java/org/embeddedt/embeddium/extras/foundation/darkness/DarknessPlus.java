@@ -17,6 +17,17 @@ public class DarknessPlus {
    public static final double MIN = 0.03;
    public static boolean enabled = false;
    private static final float[][] LUMINANCE = new float[16][16];
+   private static final float[] BLOCK_RED = new float[16];
+   private static final float[] BLOCK_GREEN = new float[16];
+   private static final float[] BLOCK_BLUE = new float[16];
+   private static final float[] FACTOR = new float[16];
+
+   static {
+      for (int i = 0; i < 16; i++) {
+         float f = 1.0F - i / 15.0F;
+         FACTOR[i] = 1.0F - f * f * f * f;
+      }
+   }
 
    public static Vec3 getDarkFogColor(Vec3 vanilla, double factor) {
       return factor == 1.0
@@ -88,14 +99,21 @@ public class DarknessPlus {
             float ambient = level.getSkyDarken(1.0F);
             DimensionType dim = level.dimensionType();
 
+            float value = EmbyConfig.darknessMode.get().value;
+            if (value == -1.0F) throw new IllegalStateException("Darkness value can't be negative");
+            float gammaSetting = client.options.gamma().get().floatValue();
+            float skyDarkness = gameRenderer.getDarkenWorldAmount(tickDelta);
+            boolean end = level.dimension() == Level.END;
+            // Block light varies by column only. Recompute it on every lightmap update, including flicker.
+            for (int i = 0; i < 16; i++) {
+               float base = FACTOR[i] * LightTexture.getBrightness(dim, i) * (prevFlicker * 0.1F + 1.5F);
+               float min = 0.4F * FACTOR[i];
+               BLOCK_RED[i] = base;
+               BLOCK_GREEN[i] = base * ((base * (1.0F - min) + min) * (1.0F - min) + min);
+               BLOCK_BLUE[i] = base * (base * base * (1.0F - min) + min);
+            }
             for (int skyIndex = 0; skyIndex < 16; skyIndex++) {
-               float skyFactor = 1.0F - skyIndex / 15.0F;
-               skyFactor = 1.0F - skyFactor * skyFactor * skyFactor * skyFactor;
-               skyFactor *= dimSkyFactor;
-               float value = ((EmbyConfig.DarknessMode)EmbyConfig.darknessMode.get()).value;
-               if (value == -1.0F) {
-                  throw new IllegalStateException("Darkness value can't be negative");
-               }
+               float skyFactor = FACTOR[skyIndex] * dimSkyFactor;
 
                float min = Math.max(skyFactor * 0.05F, value);
                float rawAmbient = ambient * skyFactor;
@@ -106,20 +124,17 @@ public class DarknessPlus {
                float skyRed = v;
                float skyGreen = v;
                float skyBlue = skyBase;
-               if (gameRenderer.getDarkenWorldAmount(tickDelta) > 0.0F) {
-                  float skyDarkness = gameRenderer.getDarkenWorldAmount(tickDelta);
+               if (skyDarkness > 0.0F) {
                   skyRed = v * (1.0F - skyDarkness) + v * 0.7F * skyDarkness;
                   skyGreen = v * (1.0F - skyDarkness) + v * 0.6F * skyDarkness;
                   skyBlue = skyBase * (1.0F - skyDarkness) + skyBase * 0.6F * skyDarkness;
                }
 
                for (int blockIndex = 0; blockIndex < 16; blockIndex++) {
-                  float blockFactor = 1.0F - blockIndex / 15.0F;
-                  blockFactor = 1.0F - blockFactor * blockFactor * blockFactor * blockFactor;
-                  float blockBase = blockFactor * LightTexture.getBrightness(dim, blockIndex) * (prevFlicker * 0.1F + 1.5F);
-                  min = 0.4F * blockFactor;
-                  float blockGreen = blockBase * ((blockBase * (1.0F - min) + min) * (1.0F - min) + min);
-                  float blockBlue = blockBase * (blockBase * blockBase * (1.0F - min) + min);
+                  float blockFactor = FACTOR[blockIndex];
+                  float blockBase = BLOCK_RED[blockIndex];
+                  float blockGreen = BLOCK_GREEN[blockIndex];
+                  float blockBlue = BLOCK_BLUE[blockIndex];
                   float red = skyRed + blockBase;
                   float green = skyGreen + blockGreen;
                   float blue = skyBlue + blockBlue;
@@ -128,7 +143,7 @@ public class DarknessPlus {
                   red = red * (0.99F - min) + min;
                   green = green * (0.99F - min) + min;
                   blue = blue * (0.99F - min) + min;
-                  if (level.dimension() == Level.END) {
+                  if (end) {
                      red = skyFactor * 0.22F + blockBase * 0.75F;
                      green = skyFactor * 0.28F + blockGreen * 0.75F;
                      blue = skyFactor * 0.25F + blockBlue * 0.75F;
@@ -146,7 +161,7 @@ public class DarknessPlus {
                      blue = 1.0F;
                   }
 
-                  float gamma = ((Double)client.options.gamma().get()).floatValue() * f;
+                  float gamma = gammaSetting * f;
                   float invRed = 1.0F - red;
                   float invGreen = 1.0F - green;
                   float invBlue = 1.0F - blue;
@@ -156,7 +171,7 @@ public class DarknessPlus {
                   red = red * (1.0F - gamma) + invRed * gamma;
                   green = green * (1.0F - gamma) + invGreen * gamma;
                   blue = blue * (1.0F - gamma) + invBlue * gamma;
-                  min = Math.max(0.03F * f, ((EmbyConfig.DarknessMode)EmbyConfig.darknessMode.get()).value);
+                  min = Math.max(0.03F * f, value);
                   red = red * (0.99F - min) + min;
                   green = green * (0.99F - min) + min;
                   blue = blue * (0.99F - min) + min;

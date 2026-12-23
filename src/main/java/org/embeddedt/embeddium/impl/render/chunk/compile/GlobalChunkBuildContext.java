@@ -9,6 +9,9 @@ public final class GlobalChunkBuildContext {
     private static ChunkBuildContext mainThreadContext;
     private static final Thread mainThread = ((MinecraftAccessor) Minecraft.getInstance()).embeddium$getGameThread();
 
+    /** the context of a build running on a thread that is not the builder's own */
+    private static final ThreadLocal<ChunkBuildContext> workerContext = new ThreadLocal<>();
+
     private GlobalChunkBuildContext() {}
 
     public static void setMainThread() {
@@ -26,8 +29,12 @@ public final class GlobalChunkBuildContext {
         } else if(thread instanceof Holder holder) {
             return holder.embeddium$getGlobalContext();
         } else {
-            return null;
+            return workerContext.get();
         }
+    }
+
+    public static void bindWorker(@Nullable ChunkBuildContext context) {
+        workerContext.set(context);
     }
 
     public static void bindMainThread(ChunkBuildContext context) {

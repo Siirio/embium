@@ -13,13 +13,19 @@ public class SectionRenderDataStorage {
     private final GlBufferSegment[] indexAllocations = new GlBufferSegment[RenderRegion.REGION_SIZE];
 
     private final long pMeshDataArray;
+    private final int[] bounds = new int[RenderRegion.REGION_SIZE];
+
+    private final DrawCommandCache drawCommands = new DrawCommandCache();
+    private int revision;
 
     public SectionRenderDataStorage() {
         this.pMeshDataArray = SectionRenderDataUnsafe.allocateHeap(RenderRegion.REGION_SIZE);
     }
 
     public void setMeshes(int localSectionIndex,
-                          GlBufferSegment allocation, @Nullable GlBufferSegment indexAllocation, VertexRange[] ranges) {
+                          GlBufferSegment allocation, @Nullable GlBufferSegment indexAllocation, VertexRange[] ranges, int bounds) {
+        this.bounds[localSectionIndex] = bounds;
+
         if (this.allocations[localSectionIndex] != null) {
             this.allocations[localSectionIndex].delete();
             this.allocations[localSectionIndex] = null;
@@ -67,6 +73,7 @@ public class SectionRenderDataStorage {
 
         SectionRenderDataUnsafe.setSliceMask(pMeshData, sliceMask);
         SectionRenderDataUnsafe.setFacingOrder(pMeshData, getFacingOrder(ranges));
+        this.revision++;
     }
 
     static int getFacingOrder(VertexRange[] ranges) {
@@ -113,6 +120,7 @@ public class SectionRenderDataStorage {
             this.allocations[localSectionIndex] = null;
 
             SectionRenderDataUnsafe.clear(this.getDataPointer(localSectionIndex));
+            this.revision++;
         }
 
         removeIndexBuffer(localSectionIndex);
@@ -139,12 +147,16 @@ public class SectionRenderDataStorage {
             int indexCount = SectionRenderDataUnsafe.getElementCount(pMeshData, facingIndex);
             indexOffset += indexCount * 4;
         }
+
+        this.revision++;
     }
 
     public void onBufferResized() {
         for (int sectionIndex = 0; sectionIndex < RenderRegion.REGION_SIZE; sectionIndex++) {
             this.updateMeshes(sectionIndex);
         }
+
+        this.revision++;
     }
 
     private void updateMeshes(int sectionIndex) {
@@ -175,11 +187,27 @@ public class SectionRenderDataStorage {
         }
     }
 
+    /** The box of the section's mesh, as {@link SectionBounds} packs it. */
+    public int getBounds(int sectionIndex) {
+        return this.bounds[sectionIndex];
+    }
+
     public long getDataPointer(int sectionIndex) {
         return SectionRenderDataUnsafe.heapPointer(this.pMeshDataArray, sectionIndex);
     }
 
+    /** Changes with every write to the mesh data, so command lists built from an older one are built again. */
+    public int getRevision() {
+        return this.revision;
+    }
+
+    public DrawCommandCache getDrawCommands() {
+        return this.drawCommands;
+    }
+
     public void delete() {
+        this.drawCommands.delete();
+
         for (var allocation : this.allocations) {
             if (allocation != null) {
                 allocation.delete();

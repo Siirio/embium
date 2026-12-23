@@ -333,6 +333,23 @@ public class SodiumGameOptionPages {
         List<OptionGroup> groups = new ArrayList<>();
 
         groups.add(OptionGroup.createBuilder()
+                .add(OptionImpl.createBuilder(int.class, sodiumOpts)
+                        .setName(Component.translatable("embeddium.options.render_scale.name"))
+                        .setTooltip(Component.translatable("embeddium.options.render_scale.tooltip"))
+                        .setControl(o -> new SliderControl(o, 50, 100, 1, ControlValueFormatter.percentage()))
+                        .setBinding((opts, value) -> opts.performance.renderScalePercent = value,
+                                opts -> opts.performance.renderScalePercent)
+                        .setImpact(OptionImpact.HIGH)
+                        .build())
+                .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
+                        .setName(Component.translatable("embeddium.options.coarse_shading.name"))
+                        .setTooltip(Component.translatable("embeddium.options.coarse_shading.tooltip"))
+                        .setControl(TickBoxControl::new)
+                        .setBinding((opts, value) -> opts.performance.coarsePeripheralShading = value,
+                                opts -> opts.performance.coarsePeripheralShading)
+                        .setImpact(OptionImpact.HIGH)
+                        .setEnabledPredicate(me.jellysquid.mods.sodium.client.render.chunk.CoarseShading::supported)
+                        .build())
                 .setId(StandardOptions.Group.CHUNK_UPDATES)
                 .add(OptionImpl.createBuilder(int.class, sodiumOpts)
                         .setId(StandardOptions.Option.CHUNK_UPDATE_THREADS)

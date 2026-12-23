@@ -1,0 +1,125 @@
+package org.embeddedt.embeddium.extras.bakedbe.compat.lootr;
+
+import java.util.UUID;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
+
+import org.embeddedt.embeddium.extras.bakedbe.api.registry.RegistryApi;
+import org.embeddedt.embeddium.extras.bakedbe.util.blockentity.ChestUtil;
+import org.embeddedt.embeddium.extras.bakedbe.util.blockentity.ShulkerBoxUtil;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.Sheets;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.block.TrappedChestBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.ChestType;
+import noobanidus.mods.lootr.LootrTags;
+import noobanidus.mods.lootr.api.blockentity.ILootBlockEntity;
+import noobanidus.mods.lootr.block.entities.LootrChestBlockEntity;
+import noobanidus.mods.lootr.block.entities.LootrShulkerBlockEntity;
+import noobanidus.mods.lootr.client.block.LootrChestBlockRenderer;
+import noobanidus.mods.lootr.client.block.LootrShulkerBlockRenderer;
+import noobanidus.mods.lootr.config.ConfigManager;
+import noobanidus.mods.lootr.init.ModBlockEntities;
+
+public class LootrCompat {
+
+    public static final ResourceLocation MATERIAL = LootrChestBlockRenderer.MATERIAL.texture();
+    public static final ResourceLocation MATERIAL2 = LootrChestBlockRenderer.MATERIAL2.texture();
+    public static final ResourceLocation MATERIAL3 = LootrChestBlockRenderer.MATERIAL3.texture();
+    public static final ResourceLocation MATERIAL4 = LootrChestBlockRenderer.MATERIAL4.texture();
+    public static final ResourceLocation OLD_MATERIAL = LootrChestBlockRenderer.OLD_MATERIAL.texture();
+    public static final ResourceLocation OLD_MATERIAL2 = LootrChestBlockRenderer.OLD_MATERIAL2.texture();
+
+    public static final ResourceLocation SHULKER_BOX_MATERIAL = LootrShulkerBlockRenderer.MATERIAL.texture();
+    public static final ResourceLocation SHULKER_BOX_MATERIAL2 = LootrShulkerBlockRenderer.MATERIAL2.texture();
+
+    private static UUID playerId = null;
+
+    public static void init(){
+        RegistryApi.registerBlockEntityType("chest", ModBlockEntities.LOOTR_CHEST.get(), ModBlockEntities.LOOTR_TRAPPED_CHEST.get());
+        RegistryApi.registerSpecialModelProvider(ModBlockEntities.LOOTR_CHEST.get(), ChestUtil::getModelLayerLocation, LootrCompat::getChestMaterial, LootrCompat::transformChest, LootrCompat::getChestCacheKey);
+        RegistryApi.registerSpecialModelProvider(ModBlockEntities.LOOTR_TRAPPED_CHEST.get(), ChestUtil::getModelLayerLocation, LootrCompat::getChestMaterial, LootrCompat::transformChest, LootrCompat::getChestCacheKey);
+
+        RegistryApi.registerBlockEntityType("shulker_box", ModBlockEntities.LOOTR_SHULKER.get());
+        RegistryApi.registerSpecialModelProvider(ModBlockEntities.LOOTR_SHULKER.get(), ShulkerBoxUtil::getModelLayerLocation, LootrCompat::getShulkerBoxMaterial, ShulkerBoxUtil::transform, LootrCompat::getShulkerBoxCacheKey);
+
+        // While this is not mandatory, it helps when an LOD mod is being used (e.g. Voxy or Distant Horizons), it avoids the LOD mod from using the default chest texture for the Lootr chests
+        RegistryApi.registerMaterialProvider(ModBlockEntities.LOOTR_CHEST.get(), LootrCompat::getChestMaterial);
+        RegistryApi.registerMaterialProvider(ModBlockEntities.LOOTR_TRAPPED_CHEST.get(), LootrCompat::getChestMaterial);
+        RegistryApi.registerMaterialProvider(ModBlockEntities.LOOTR_SHULKER.get(), LootrCompat::getShulkerBoxMaterial);
+    }
+
+    public static <T extends LootrChestBlockEntity & ILootBlockEntity> ResourceLocation getChestMaterial(BlockState state, BlockEntity be) {
+        if(be instanceof LootrChestBlockEntity lootrChestBe){
+            if (playerId == null) {
+                Player player = Minecraft.getInstance().player;
+                if (player != null)  playerId = player.getUUID();
+            }
+            boolean isOpened = lootrChestBe.isOpened() || (playerId != null && lootrChestBe.getOpeners().contains(playerId));
+            return getChestMaterial(state, isOpened);
+        }
+        return ChestUtil.getMaterial(state);
+   }
+
+    public static ResourceLocation getChestMaterial(BlockState state) {
+        return getChestMaterial(state, false);
+    }
+
+    public static ResourceLocation getChestMaterial(BlockState state, boolean isOpened) {
+        boolean isTrapped = state.is(LootrTags.Blocks.TRAPPED_CHESTS);
+        if (ConfigManager.isVanillaTextures()) {
+            return isTrapped ? Sheets.CHEST_TRAP_LOCATION.texture() : Sheets.CHEST_LOCATION.texture();
+        } else if (ConfigManager.isOldTextures()) {
+            return isOpened ? OLD_MATERIAL2 : OLD_MATERIAL;
+        } else {
+            if (isOpened) {
+                return isTrapped ? MATERIAL4 : MATERIAL2;
+            } else {
+                return isTrapped ? MATERIAL3 : MATERIAL;
+            }
+        }
+    }
+
+    public static ResourceLocation getShulkerBoxMaterial(BlockState state, BlockEntity be) {
+        if(be instanceof LootrShulkerBlockEntity lootrShulkerBoxBe){
+            if (playerId == null) {
+                Player player = Minecraft.getInstance().player;
+                if (player != null)  playerId = player.getUUID();
+            }
+            boolean isOpened = playerId!= null && lootrShulkerBoxBe.getOpeners().contains(playerId);
+            return getShulkerBoxMaterial(state, isOpened);
+        }
+        return ShulkerBoxUtil.getMaterial(state);
+   }
+
+   public static ResourceLocation getShulkerBoxMaterial(BlockState state) {
+        return getShulkerBoxMaterial(state, false);
+   }
+
+   public static ResourceLocation getShulkerBoxMaterial(BlockState state, boolean isOpened) {
+            if (ConfigManager.isVanillaTextures()) {
+                return Sheets.DEFAULT_SHULKER_TEXTURE_LOCATION.texture();
+            } else {
+                return isOpened ? SHULKER_BOX_MATERIAL2 : SHULKER_BOX_MATERIAL;
+            }
+   }
+
+    public static void transformChest(BlockState state, BlockEntity be, PoseStack poseStack) {
+        poseStack.pushPose();
+        ChestUtil.transform(state, poseStack);
+        poseStack.mulPose(Axis.XP.rotationDegrees(90.0F));
+        poseStack.popPose();
+    }
+
+    public static Object getChestCacheKey(BlockEntity be) {
+        return be instanceof LootrChestBlockEntity lootrChestBe && Minecraft.getInstance().player != null && lootrChestBe.getOpeners().contains(Minecraft.getInstance().player.getUUID());
+    }
+
+    public static Object getShulkerBoxCacheKey(BlockEntity be) {
+        return be instanceof LootrShulkerBlockEntity lootrShulkerBoxBe && Minecraft.getInstance().player != null && lootrShulkerBoxBe.getOpeners().contains(Minecraft.getInstance().player.getUUID());
+    }
+}

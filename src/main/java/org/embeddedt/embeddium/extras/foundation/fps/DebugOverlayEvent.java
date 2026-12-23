@@ -83,16 +83,19 @@ public class DebugOverlayEvent {
 
             float margin = scale > 0 ? (float)EmbyConfig.fpsDisplayMarginCache / scale.intValue() : EmbyConfig.fpsDisplayMarginCache;
             String displayString = DISPLAY.toString();
-            float maxPosX = graphics.guiWidth() - font.width(displayString);
+            var gravity = EmbyConfig.fpsDisplayGravity.get();
+            int width = gravity == EmbyConfig.FPSDisplayGravity.LEFT && !EmbyConfig.fpsDisplayShadowCache
+                    ? 0 : font.width(displayString);
+            float maxPosX = graphics.guiWidth() - width;
 
-            float posX = switch ((EmbyConfig.FPSDisplayGravity)EmbyConfig.fpsDisplayGravity.get()) {
+            float posX = switch (gravity) {
                case LEFT -> margin;
                case CENTER -> maxPosX / 2.0F;
                case RIGHT -> maxPosX - margin;
             };
             graphics.pose().pushPose();
             if (EmbyConfig.fpsDisplayShadowCache) {
-               graphics.fill((int)posX - 2, (int)margin - 2, (int)posX + font.width(displayString) + 2, (int)(margin + 9.0F) + 1, -1873784752);
+               graphics.fill((int)posX - 2, (int)margin - 2, (int)posX + width + 2, (int)(margin + 9.0F) + 1, -1873784752);
                graphics.flush();
             }
 

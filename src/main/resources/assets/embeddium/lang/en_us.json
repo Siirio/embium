@@ -1,4 +1,11 @@
 {
+  "embeddium.options.render_scale.name": "3D render scale",
+  "embeddium.options.render_scale.tooltip": "Draws the world smaller and enlarges it; the interface stays sharp. 67% is less than half the pixels: much more FPS with shaders, a softer picture. 100% is off. Not with Fabulous graphics.",
+  "embeddium.options.coarse_shading.name": "Coarse shading at screen edges",
+  "embeddium.options.coarse_shading.tooltip": "Shades terrain near the screen edges in 2x2 groups on NVIDIA GPUs. Shader packs always use full-rate shading.",
+  "embeddium.options.fullscreen.resolution.recommended": "%s (recommended)",
+  "embeddium.options.fullscreen.resolution.slower": "%s: much lower FPS",
+  "embeddium.options.fullscreen.resolution.tooltip.advised": "Resolution in fullscreen mode. Recommended: %s. A larger one lowers FPS significantly, most of all with shaders.",
   "embeddium.conflicting_mod": "Embium detected the presence of mods that are known to cause rendering issues/crashes. It is recommended to uninstall them. See the list below.",
   "embeddium.conflicting_mod_list": "[{2}]",
   "embeddium.search_bar_empty": "Search options...",

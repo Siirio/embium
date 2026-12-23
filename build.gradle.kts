@@ -188,6 +188,9 @@ tasks.named<Jar>("jar").configure {
 
     from("COPYING", "COPYING.LESSER", "README.md", "NOTICE.md")
 
+    // the game tests run from the source sets (gameTestClient); no player needs them
+    exclude("org/embeddedt/embeddium/impl/gametest/**")
+
     extraSourceSets.forEach {
         from(sourceSets[it].output.classesDirs)
         from(sourceSets[it].output.resourcesDir)

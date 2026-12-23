@@ -7,6 +7,7 @@ import me.jellysquid.mods.sodium.client.render.chunk.compile.buffers.BakedChunkM
 import me.jellysquid.mods.sodium.client.render.chunk.compile.buffers.ChunkModelBuilder;
 import me.jellysquid.mods.sodium.client.render.chunk.data.BuiltSectionInfo;
 import me.jellysquid.mods.sodium.client.render.chunk.data.BuiltSectionMeshParts;
+import me.jellysquid.mods.sodium.client.render.chunk.data.SectionBounds;
 import me.jellysquid.mods.sodium.client.render.chunk.terrain.DefaultTerrainRenderPasses;
 import me.jellysquid.mods.sodium.client.render.chunk.terrain.TerrainRenderPass;
 import me.jellysquid.mods.sodium.client.render.chunk.terrain.material.Material;
@@ -76,6 +77,7 @@ public class ChunkBuildBuffers {
         VertexRange[] vertexRanges = new VertexRange[ModelQuadFacing.COUNT];
 
         int vertexCount = 0;
+        int bounds = 0;
 
         ModelQuadFacing[] facingsToUpload = pass.isSorted() ? ONLY_UNASSIGNED : VISIBLE_FIRST[this.visibleFaces & ModelQuadFacing.ALL];
         TranslucentQuadAnalyzer.SortState sortState = pass.isSorted() ? builder.getVertexBuffer(ModelQuadFacing.UNASSIGNED).getSortState() : null;
@@ -87,6 +89,7 @@ public class ChunkBuildBuffers {
                 continue;
             }
 
+            bounds = vertexCount == 0 ? buffer.bounds() : SectionBounds.union(bounds, buffer.bounds());
             vertexBuffers.add(buffer.slice());
             vertexRanges[facing.ordinal()] = new VertexRange(vertexCount, buffer.count());
 
@@ -129,7 +132,7 @@ public class ChunkBuildBuffers {
             mergedIndexBuffer = null;
         }
 
-        return new BuiltSectionMeshParts(mergedBuffer, mergedIndexBuffer, sortState, vertexRanges);
+        return new BuiltSectionMeshParts(mergedBuffer, mergedIndexBuffer, sortState, vertexRanges, bounds);
     }
 
     private static ModelQuadFacing[][] createVisibleFirstOrders() {

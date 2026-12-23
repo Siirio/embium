@@ -55,6 +55,7 @@ public class SodiumClientMod {
             }
         }
         eventBus.addListener(this::onClientSetup);
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener(org.embeddedt.embeddium.impl.gui.options.RecommendedResolution::onTitleScreen);
 
         try {
             updateFingerprint();

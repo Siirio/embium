@@ -8,6 +8,8 @@ import me.jellysquid.mods.sodium.client.util.iterator.ByteArrayIterator;
 import me.jellysquid.mods.sodium.client.render.chunk.region.RenderRegion;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.Arrays;
+
 public class ChunkRenderList {
     private final RenderRegion region;
 
@@ -63,6 +65,16 @@ public class ChunkRenderList {
         }
 
         return new ReversibleByteArrayIterator(this.sectionsWithGeometry, this.sectionsWithGeometryCount, reverse);
+    }
+
+    public boolean hasSectionsWithGeometry(byte[] sections, int count) {
+        return Arrays.equals(this.sectionsWithGeometry, 0, this.sectionsWithGeometryCount, sections, 0, count);
+    }
+
+    public int copySectionsWithGeometry(byte[] target) {
+        System.arraycopy(this.sectionsWithGeometry, 0, target, 0, this.sectionsWithGeometryCount);
+
+        return this.sectionsWithGeometryCount;
     }
 
     public @Nullable ByteIterator sectionsWithSpritesIterator() {

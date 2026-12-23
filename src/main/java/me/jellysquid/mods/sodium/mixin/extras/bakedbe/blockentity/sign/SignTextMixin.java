@@ -2,6 +2,7 @@ package me.jellysquid.mods.sodium.mixin.extras.bakedbe.blockentity.sign;
 
 import org.embeddedt.embeddium.extras.bakedbe.renderer.blockentity.sign.ext.SignTextExt;
 import net.minecraft.client.player.LocalPlayer;
+import org.embeddedt.embeddium.extras.bakedbe.renderer.blockentity.sign.ext.SignWidths;
 import net.minecraft.world.level.block.entity.SignText;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -12,6 +13,13 @@ public abstract class SignTextMixin implements SignTextExt {
    @Unique private static final byte EMPTY = 1;
    @Unique private static final byte PRESENT = 2;
    @Unique private byte hasMessage = 0;
+   @Unique private SignWidths embium$lineWidths;
+
+   @Override
+   public SignWidths embium$widths() {
+      if (embium$lineWidths == null) embium$lineWidths = new SignWidths();
+      return embium$lineWidths;
+   }
    @Unique private byte hasFilteredMessage = 0;
 
    @Override
