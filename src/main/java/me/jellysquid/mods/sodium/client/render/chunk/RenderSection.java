@@ -49,6 +49,9 @@ public class RenderSection {
 
     // Rendering State
     private boolean built = false; // merge with the flags?
+    /** FarLeaves: how the last submitted build draws leaves, and whether a build saw any */
+    boolean farLeaves;
+    public volatile boolean hasLeaves;
     private int flags = RenderSectionFlags.NONE;
     private boolean fadeInDecided;
     private BlockEntity @Nullable[] globalBlockEntities;

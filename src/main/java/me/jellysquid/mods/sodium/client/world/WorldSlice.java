@@ -173,6 +173,9 @@ public class WorldSlice implements BlockAndTintGetter, BiomeColorView, FabricBlo
         return leafCache;
     }
 
+    /** the section being meshed draws its leaves as solid blocks (FarLeaves) */
+    public boolean farLeaves;
+
     public void copyData(ChunkRenderContext context) {
         leafCache.reset(context.getOrigin());
         this.originX = (context.getOrigin().getX() - NEIGHBOR_CHUNK_RADIUS) << 4;

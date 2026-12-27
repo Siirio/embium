@@ -1,5 +1,7 @@
 package me.jellysquid.mods.sodium.client.render.chunk;
 
+import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
+import org.embeddedt.embeddium.extras.leaves.FarLeaves;
 import com.mojang.blaze3d.systems.RenderSystem;
 import it.unimi.dsi.fastutil.longs.Long2ReferenceMap;
 import it.unimi.dsi.fastutil.longs.Long2ReferenceMaps;
@@ -77,6 +79,11 @@ public class RenderSectionManager {
 
     private final ConcurrentLinkedDeque<ChunkJobResult<ChunkBuildOutput>> buildResults = new ConcurrentLinkedDeque<>();
     private final ConcurrentLinkedDeque<Runnable> asyncSubmittedTasks = new ConcurrentLinkedDeque<>();
+
+    /** -Dembeddium.uploadBudgetKiB: mesh data sent to the GPU in one frame, the rest waits (0: all that is finished) */
+    private static final long UPLOAD_BUDGET = Long.getLong("embeddium.uploadBudgetKiB", 0L) * 1024L;
+    private final ArrayList<ChunkBuildOutput> waitingUploads = new ArrayList<>();
+    private boolean uploadAll;
 
     private final ChunkRenderer chunkRenderer;
 
@@ -157,6 +164,7 @@ public class RenderSectionManager {
     public void update(Camera camera, Viewport viewport, int frame, boolean spectator) {
         this.lastCameraPosition = camera.getBlockPosition();
         this.cameraPosition = camera.getPosition();
+        this.updateFarLeaves();
 
         this.createTerrainRenderList(camera, viewport, frame, spectator);
 
@@ -451,6 +459,8 @@ public class RenderSectionManager {
         this.sectionCache.cleanup();
         this.regions.update();
 
+        this.uploadAll = updateImmediately;
+
         var blockingRebuilds = new ChunkJobCollector(Integer.MAX_VALUE, this.buildResults::add);
         var deferredRebuilds = new ChunkJobCollector(this.builder.getSchedulingBudget(), this.buildResults::add);
 
@@ -469,6 +479,10 @@ public class RenderSectionManager {
     public void uploadChunks() {
         var results = this.collectChunkBuildResults();
 
+        if (UPLOAD_BUDGET > 0) {
+            results = this.withinUploadBudget(results);
+        }
+
         if (results.isEmpty()) {
             return;
         }
@@ -480,6 +494,59 @@ public class RenderSectionManager {
         }
 
         this.needsUpdate = true;
+    }
+
+    /**
+     * The finished meshes to upload this frame: oldest first up to the byte budget, and every section next to the camera
+     * whatever its size. The others are kept for the next frames; their sections keep their build token, so they are not
+     * built again meanwhile.
+     */
+    private ArrayList<ChunkBuildOutput> withinUploadBudget(ArrayList<ChunkBuildOutput> finished) {
+        this.waitingUploads.addAll(finished);
+
+        var latest = filterChunkBuildResults(this.waitingUploads);
+        var kept = new ReferenceOpenHashSet<>(latest);
+
+        for (var output : this.waitingUploads) {
+            if (!kept.contains(output)) {
+                output.delete();
+            }
+        }
+
+        this.waitingUploads.clear();
+
+        if (this.uploadAll) {
+            return new ArrayList<>(latest);
+        }
+
+        var now = new ArrayList<ChunkBuildOutput>();
+        long bytes = 0;
+
+        for (var output : latest) {
+            if (bytes < UPLOAD_BUDGET || this.shouldPrioritizeRebuild(output.render)) {
+                now.add(output);
+                bytes += meshBytes(output);
+            } else {
+                this.waitingUploads.add(output);
+            }
+        }
+
+        return now;
+    }
+
+    private static long meshBytes(ChunkBuildOutput output) {
+        long bytes = 0;
+
+        for (var mesh : output.meshes.values()) {
+            if (mesh.getVertexData() != null) {
+                bytes += mesh.getVertexData().getLength();
+            }
+            if (mesh.getIndexData() != null) {
+                bytes += mesh.getIndexData().getLength();
+            }
+        }
+
+        return bytes;
     }
 
     private void processChunkBuildResults(ArrayList<ChunkBuildOutput> results) {
@@ -637,7 +704,46 @@ public class RenderSectionManager {
             return null;
         }
 
-        return new ChunkBuilderMeshingTask(render, context, frame).withCameraPosition(this.cameraPosition);
+        render.farLeaves = this.wantsFarLeaves(render);
+
+        return new ChunkBuilderMeshingTask(render, context, frame).withCameraPosition(this.cameraPosition)
+                .withFarLeaves(render.farLeaves);
+    }
+
+    private long farLeavesColumn = Long.MIN_VALUE;
+
+    /** one section of hysteresis, so walking back and forth over the edge does not rebuild */
+    private boolean wantsFarLeaves(RenderSection section) {
+        if (FarLeaves.DISTANCE <= 0) {
+            return false;
+        }
+
+        int distance = Math.max(Math.abs(section.getChunkX() - SectionPos.blockToSectionCoord(this.cameraPosition.x)),
+                Math.abs(section.getChunkZ() - SectionPos.blockToSectionCoord(this.cameraPosition.z)));
+
+        return distance > (section.farLeaves ? FarLeaves.DISTANCE : FarLeaves.DISTANCE + 1);
+    }
+
+    /** when the camera enters another chunk column: the sections with leaves that changed side are built again */
+    private void updateFarLeaves() {
+        if (FarLeaves.DISTANCE <= 0) {
+            return;
+        }
+
+        long column = SectionPos.asLong(SectionPos.blockToSectionCoord(this.cameraPosition.x), 0,
+                SectionPos.blockToSectionCoord(this.cameraPosition.z));
+
+        if (column == this.farLeavesColumn) {
+            return;
+        }
+
+        this.farLeavesColumn = column;
+
+        for (RenderSection section : this.sectionByPosition.values()) {
+            if (section.hasLeaves && this.wantsFarLeaves(section) != section.farLeaves) {
+                this.scheduleRebuild(section.getChunkX(), section.getChunkY(), section.getChunkZ(), false);
+            }
+        }
     }
 
     public ChunkBuilderSortTask createSortTask(RenderSection render, int frame) {
@@ -677,6 +783,9 @@ public class RenderSectionManager {
 
     public void destroy() {
         this.builder.shutdown(); // stop all the workers, and cancel any tasks
+
+        this.waitingUploads.forEach(ChunkBuildOutput::delete);
+        this.waitingUploads.clear();
 
         try {
             for (var result : this.collectChunkBuildResults()) {

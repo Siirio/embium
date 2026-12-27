@@ -46,7 +46,10 @@ public class WindowMixin {
 
     @Redirect(method = "<init>", at = @At(value = "INVOKE", target = "Lnet/minecraftforge/fml/loading/ImmediateWindowHandler;setupMinecraftWindow(Ljava/util/function/IntSupplier;Ljava/util/function/IntSupplier;Ljava/util/function/Supplier;Ljava/util/function/LongSupplier;)J", remap = false))
     private long wrapGlfwCreateWindow(IntSupplier width, IntSupplier height, Supplier<String> title, LongSupplier monitor) {
-        final boolean applyNvidiaWorkarounds = Workarounds.isWorkaroundEnabled(Workarounds.Reference.NVIDIA_THREADED_OPTIMIZATIONS);
+        // -Dembeddium.nvidiaThreadedOptimizations=true: the driver is left to use its own thread (to compare; it has crashed
+        // Minecraft on some driver versions)
+        final boolean applyNvidiaWorkarounds = Workarounds.isWorkaroundEnabled(Workarounds.Reference.NVIDIA_THREADED_OPTIMIZATIONS)
+                && !Boolean.getBoolean("embeddium.nvidiaThreadedOptimizations");
 
         if (applyNvidiaWorkarounds) {
             NvidiaWorkarounds.install();

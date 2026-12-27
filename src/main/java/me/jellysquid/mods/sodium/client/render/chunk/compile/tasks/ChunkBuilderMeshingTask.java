@@ -75,6 +75,13 @@ public class ChunkBuilderMeshingTask extends ChunkBuilderTask<ChunkBuildOutput> 
         return this;
     }
 
+    private boolean farLeaves;
+
+    public ChunkBuilderMeshingTask withFarLeaves(boolean farLeaves) {
+        this.farLeaves = farLeaves;
+        return this;
+    }
+
     @Override
     public ChunkBuildOutput execute(ChunkBuildContext buildContext, CancellationToken cancellationToken) {
         BuiltSectionInfo.Builder renderData = new BuiltSectionInfo.Builder();
@@ -88,6 +95,8 @@ public class ChunkBuilderMeshingTask extends ChunkBuilderTask<ChunkBuildOutput> 
         cache.init(this.renderContext);
 
         WorldSlice slice = cache.getWorldSlice();
+        slice.farLeaves = this.farLeaves;
+        boolean sawLeaves = false;
 
         int minX = this.render.getOriginX();
         int minY = this.render.getOriginY();
@@ -116,6 +125,11 @@ public class ChunkBuilderMeshingTask extends ChunkBuilderTask<ChunkBuildOutput> 
                         // Fast path - skip blocks that are air and don't have any custom logic
                         if (blockState.isAir() && blockState.getRenderShape() == RenderShape.INVISIBLE && !blockState.hasBlockEntity()) {
                             continue;
+                        }
+
+                        if (!sawLeaves && blockState.getBlock() instanceof net.minecraft.world.level.block.LeavesBlock) {
+                            sawLeaves = true;
+                            this.render.hasLeaves = true;
                         }
 
                         blockPos.set(x, y, z);

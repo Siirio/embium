@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.Monitor;
 import com.mojang.blaze3d.platform.VideoMode;
 import com.mojang.blaze3d.platform.Window;
 import me.jellysquid.mods.sodium.client.SodiumClientMod;
+import me.jellysquid.mods.sodium.client.gui.SodiumGameOptions;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraftforge.client.event.ScreenEvent;
@@ -13,8 +14,8 @@ import java.util.Optional;
 
 /**
  * The fullscreen resolution advised on a screen larger than 1080p class: the game is limited by the pixels the GPU has
- * to fill, so the largest mode of the screen's shape that is at most 1920 wide, at its highest refresh rate. It is set
- * once for a player who never chose a mode; the slider says what a larger one costs.
+ * to fill, so the largest mode of the screen's shape that is at most 1920 wide, at its highest refresh rate. It is only
+ * marked in the slider: the game keeps the screen's own resolution and saves GPU work with the render scale.
  */
 public final class RecommendedResolution {
     private static final int WIDTH = 1920;
@@ -48,25 +49,34 @@ public final class RecommendedResolution {
         return mode.getRefreshRate() > than.getRefreshRate();
     }
 
-    /** once, at the first title screen: a player who already chose a fullscreen mode keeps it */
+    /**
+     * Once, at the first title screen: a setup made by beta.127 gets back the screen's own resolution if it still has the
+     * advised mode that version set, and the default render scale if it never left 100%.
+     */
     public static void onTitleScreen(ScreenEvent.Init.Post event) {
-        if (!(event.getScreen() instanceof TitleScreen) || SodiumClientMod.options().notifications.resolutionAdvised) return;
+        var options = SodiumClientMod.options();
+        if (!(event.getScreen() instanceof TitleScreen) || options.notifications.nativeDefaultsApplied) return;
 
         Minecraft client = Minecraft.getInstance();
         Window window = client.getWindow();
         Monitor monitor = window.findBestMonitor();
         if (monitor == null) return;
 
-        int index = index(monitor);
-        if (index >= 0 && window.getPreferredFullscreenVideoMode().isEmpty()) {
-            window.setPreferredFullscreenVideoMode(Optional.of(monitor.getMode(index)));
-            window.changeFullscreenVideoMode();
-            client.options.save();
+        if (options.notifications.resolutionAdvised) {
+            int index = index(monitor);
+            if (index >= 0 && window.getPreferredFullscreenVideoMode().equals(Optional.of(monitor.getMode(index)))) {
+                window.setPreferredFullscreenVideoMode(Optional.empty());
+                window.changeFullscreenVideoMode();
+                client.options.save();
+            }
+        }
+        if (options.performance.renderScalePercent == 100) {
+            options.performance.renderScalePercent = new SodiumGameOptions.PerformanceSettings().renderScalePercent;
         }
 
-        SodiumClientMod.options().notifications.resolutionAdvised = true;
+        options.notifications.nativeDefaultsApplied = true;
         try {
-            SodiumClientMod.options().writeChanges();
+            options.writeChanges();
         } catch (IOException e) {
             SodiumClientMod.logger().error("Could not save the options", e);
         }

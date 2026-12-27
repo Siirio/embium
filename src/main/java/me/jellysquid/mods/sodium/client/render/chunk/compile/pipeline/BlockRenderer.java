@@ -38,6 +38,7 @@ import net.minecraft.world.level.levelgen.SingleThreadedRandomSource;
 import net.minecraft.world.phys.Vec3;
 import org.embeddedt.embeddium.api.BlockRendererRegistry;
 import org.embeddedt.embeddium.api.model.EmbeddiumBakedModelExtension;
+import org.embeddedt.embeddium.extras.leaves.FarLeaves;
 import org.embeddedt.embeddium.impl.render.chunk.sprite.SpriteTransparencyLevel;
 import org.embeddedt.embeddium.impl.render.chunk.sprite.SpriteTransparencyLevelHolder;
 import org.embeddedt.embeddium.model.CulledOnlyBakedModel;
@@ -163,11 +164,23 @@ public class BlockRenderer {
      */
     public void renderModel(BlockRenderContext ctx, ChunkBuildBuffers buffers) {
         this.hasCachedTint = false;
+        this.farCube = null;
+
+        if (ctx.state().getBlock() instanceof net.minecraft.world.level.block.LeavesBlock) {
+            if (FarLeaves.HIDE_BURIED && FarLeaves.buried(ctx.localSlice(), ctx.pos(), this.buriedCursor)) {
+                return;
+            }
+
+            if (FarLeaves.applies(ctx.localSlice())) {
+                this.farCube = this.farCubes.computeIfAbsent(ctx.model().getParticleIcon(ctx.modelData()), FarLeaves::cube);
+            }
+        }
 
         var material = DefaultMaterials.forRenderLayer(ctx.renderLayer());
         // leaves with nothing but leaves or solid blocks around draw as solid: their holes could show nothing behind
-        if (this.leafCulling.isSolid() && ctx.state().getBlock() instanceof net.minecraft.world.level.block.LeavesBlock
-                && org.embeddedt.embeddium.extras.leaves.LeafCulling.enclosed(ctx.localSlice(), ctx.pos(), this.leafCulling)) {
+        if (ctx.state().getBlock() instanceof net.minecraft.world.level.block.LeavesBlock
+                && (FarLeaves.applies(ctx.localSlice())
+                || this.leafCulling.isSolid() && org.embeddedt.embeddium.extras.leaves.LeafCulling.enclosed(ctx.localSlice(), ctx.pos(), this.leafCulling))) {
             material = DefaultMaterials.SOLID;
         }
         var meshBuilder = buffers.get(material);
@@ -200,7 +213,7 @@ public class BlockRenderer {
         }
 
         // Delegate FRAPI models to their pipeline
-        if (FRAPIModelUtils.isFRAPIModel(ctx.model())) {
+        if (this.farCube == null && FRAPIModelUtils.isFRAPIModel(ctx.model())) {
             this.fabricModelRenderingHandler.reset();
             this.fabricModelRenderingHandler.renderEmbeddium(ctx, ctx.stack(), random);
             this.fabricModelRenderingHandler.flush(buffers, ctx.origin());
@@ -237,7 +250,15 @@ public class BlockRenderer {
         }
     }
 
+    private BakedQuad[] farCube;
+    private final java.util.Map<TextureAtlasSprite, BakedQuad[]> farCubes = new java.util.IdentityHashMap<>();
+    private final BlockPos.MutableBlockPos buriedCursor = new BlockPos.MutableBlockPos();
+
     private List<BakedQuad> getGeometry(BlockRenderContext ctx, Direction face) {
+        if (this.farCube != null) {
+            return face == null ? List.of() : List.of(this.farCube[face.ordinal()]);
+        }
+
         var random = this.random;
         random.setSeed(ctx.seed());
 

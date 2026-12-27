@@ -1,5 +1,6 @@
 package me.jellysquid.mods.sodium.client.render.chunk;
 
+import me.jellysquid.mods.sodium.client.render.chunk.terrain.DefaultTerrainRenderPasses;
 import me.jellysquid.mods.sodium.client.SodiumClientMod;
 import me.jellysquid.mods.sodium.client.gl.attribute.GlVertexAttributeBinding;
 import me.jellysquid.mods.sodium.client.gl.device.CommandList;
@@ -47,6 +48,9 @@ public class DefaultChunkRenderer extends ShaderChunkRenderer {
     private static int minSectionDistance = 0;
     private static int maxSectionDistance = Integer.MAX_VALUE;
 
+    /** -Dembeddium.shadowCutoutDistance=N: leaves and plants farther than N chunks are left out of the shadow map; 0 off */
+    private static final int SHADOW_CUTOUT_DISTANCE = Integer.getInteger("embeddium.shadowCutoutDistance", 0);
+
     private final float[] fadeInProgress = new float[RenderRegion.REGION_SIZE];
 
     /** Null unless switched on and the driver can do it. */
@@ -92,6 +96,12 @@ public class DefaultChunkRenderer extends ShaderChunkRenderer {
         boolean fadeInBound = false;
 
         boolean shadowPass = ShaderModBridge.isRenderingShadowPass();
+
+        int maxDistance = maxSectionDistance;
+
+        if (shadowPass && SHADOW_CUTOUT_DISTANCE > 0 && renderPass == DefaultTerrainRenderPasses.CUTOUT) {
+            maxSectionDistance = Math.min(maxDistance, SHADOW_CUTOUT_DISTANCE + 1);
+        }
 
         // a fading section is see-through but writes depth, so nothing is culled while one is on screen
         boolean culled = this.culling != null && !shadowPass
@@ -162,6 +172,8 @@ public class DefaultChunkRenderer extends ShaderChunkRenderer {
         if (culled) {
             this.culling.draw(commandList, shader);
         }
+
+        maxSectionDistance = maxDistance;
 
         super.end(renderPass);
     }

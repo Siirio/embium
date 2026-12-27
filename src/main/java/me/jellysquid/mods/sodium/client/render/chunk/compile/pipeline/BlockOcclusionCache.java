@@ -43,6 +43,14 @@ public class BlockOcclusionCache {
 
         BlockState adjState = view.getBlockState(adjPos);
 
+        // far leaves are solid: no faces between two of them (only inside one section - the next may be a near one)
+        if (selfState.getBlock() instanceof LeavesBlock && adjState.getBlock() instanceof LeavesBlock
+                && org.embeddedt.embeddium.extras.leaves.FarLeaves.applies(view)
+                && (adjPos.getX() >> 4) == (pos.getX() >> 4) && (adjPos.getY() >> 4) == (pos.getY() >> 4)
+                && (adjPos.getZ() >> 4) == (pos.getZ() >> 4)) {
+            return false;
+        }
+
         if (this.leafCulling != LeafCulling.Quality.NONE && selfState.getBlock() instanceof LeavesBlock
                 && LeafCulling.hidesFace(view, pos, facing, adjPos, adjState, this.leafCulling)) {
             return false;

@@ -48,7 +48,7 @@ public class SodiumGameOptions {
         /** see CoarseShading; changes the picture, so off unless chosen */
         public boolean coarsePeripheralShading = false;
         /** see RenderScale; 100 is off */
-        public int renderScalePercent = 100;
+        public int renderScalePercent = 70;
         public boolean useEntityCulling = true;
         public boolean useFogOcclusion = true;
         public boolean useBlockFaceCulling = true;
@@ -91,8 +91,10 @@ public class SodiumGameOptions {
 
         public boolean hasClearedDonationButton = false;
         public boolean hasSeenDonationPrompt = false;
-        /** the advised fullscreen resolution has been offered; see RecommendedResolution */
+        /** beta.127 set the advised fullscreen resolution by itself; see RecommendedResolution */
         public boolean resolutionAdvised = false;
+        /** the screen's own resolution and the 70% render scale have been given to an existing setup */
+        public boolean nativeDefaultsApplied = false;
     }
 
     public enum GraphicsQuality implements TextProvider {
