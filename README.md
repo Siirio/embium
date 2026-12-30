@@ -28,7 +28,7 @@ the id `lolmcv`. If you use one of these, keep Optimized Block Entities.
 - The mod id stays `embeddium`, so that add-ons keep working. Do not install Embeddium, Rubidium or Emberbium beside it
 - Do not install OptiFine
 - For shaders use Emberlens in place of Oculus. Both have the mod id `oculus`, so only one of them fits
-- More speed-ups, optional: [Sleepium Continued](https://github.com/Siirio/sleepium-continued)
+- [Sleepium Continued](https://github.com/Siirio/sleepium-continued), required: Embium and it are installed together
 
 ## Build
 

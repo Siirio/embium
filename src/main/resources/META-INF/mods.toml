@@ -24,6 +24,13 @@ description = '''
 Stub, to allow mods detecting Rubidium to function as expected.
 '''
 
+[[dependencies.embeddium]]
+modId = "sleepiumcontinued"
+mandatory = true
+versionRange = "[1.4.20-continued.12,)"
+ordering = "NONE"
+side = "CLIENT"
+
 # Enforce new enough Oculus
 [[dependencies.embeddium]]
 modId = "oculus"
