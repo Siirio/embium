@@ -18,7 +18,7 @@ import org.lwjgl.opengl.GL30C;
  * Needs only OpenGL 3.2. At 100% nothing here runs.
  */
 public final class RenderScale {
-    private static final String VERTEX = """
+    static final String VERTEX = """
             #version 150
             out vec2 uv;
             void main() {
@@ -214,7 +214,7 @@ public final class RenderScale {
         vertices = GL30C.glGenVertexArrays();
     }
 
-    private static int link(int vertex, String source) {
+    static int link(int vertex, String source) {
         int fragment = compile(GL20C.GL_FRAGMENT_SHADER, source);
         int program = GL20C.glCreateProgram();
         GL20C.glAttachShader(program, vertex);
@@ -230,7 +230,7 @@ public final class RenderScale {
         return program;
     }
 
-    private static int compile(int type, String source) {
+    static int compile(int type, String source) {
         int shader = GL20C.glCreateShader(type);
         GL20C.glShaderSource(shader, source);
         GL20C.glCompileShader(shader);

@@ -24,6 +24,7 @@ credits of those projects to Asek3 and NanoLive. Embium keeps the license of the
 | 2026-12-10 | Speed-ups of other open-source mods merged in, listed below |
 | 2026-12-12 | Ships without the icon and logo of Emberbium |
 | 2026-12-12 | Own repository, on top of the history of Emberbium (before: a folder of Sleepium Continued) |
+| 2026-12-30 | Frame generation: in-between frames made by block matching in OpenGL shaders (`client/render/FrameGeneration`), 4x by default, with counters for real and generated frames |
 | 2026-12-19 | With the camera, frustum and culling inputs unchanged, the last walk of visible sections is replayed to the same visitor instead of walking again (`WalkReplay`); Hi-Z draws patches for a shader program with tessellation |
 
 ## Code from other projects

@@ -49,6 +49,8 @@ public class SodiumGameOptions {
         public boolean coarsePeripheralShading = false;
         /** see RenderScale; 100 is off */
         public int renderScalePercent = 70;
+        /** see FrameGeneration; frames shown per rendered one, 1 is off */
+        public int frameGeneration = 4;
         public boolean useEntityCulling = true;
         public boolean useFogOcclusion = true;
         public boolean useBlockFaceCulling = true;

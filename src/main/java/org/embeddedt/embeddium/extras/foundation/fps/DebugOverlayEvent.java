@@ -1,11 +1,13 @@
 package org.embeddedt.embeddium.extras.foundation.fps;
 
+import me.jellysquid.mods.sodium.client.render.FrameGeneration;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.CustomizeGuiOverlayEvent;
 import net.minecraftforge.client.event.RenderGuiEvent.Pre;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod.EventBusSubscriber;
@@ -43,6 +45,20 @@ public class DebugOverlayEvent {
       renderFPSChar(minecraft, event.getGuiGraphics());
    }
 
+   /** F3: three rows under the game's own FPS line */
+   @SubscribeEvent
+   public static void onDebugText(CustomizeGuiOverlayEvent.DebugText event) {
+      if (!Minecraft.getInstance().options.renderDebug || !FrameGeneration.active()) return;
+      int total = FrameGeneration.shownPerSecond();
+      int real = FrameGeneration.renderedPerSecond();
+      var left = event.getLeft();
+      // the first two rows are the version and the FPS
+      int row = Math.min(2, left.size());
+      left.add(row, Component.translatable("embeddium.options.frame_generation.debug.real", real).getString());
+      left.add(row + 1, Component.translatable("embeddium.options.frame_generation.debug.generated", total - real).getString());
+      left.add(row + 2, Component.translatable("embeddium.options.frame_generation.debug.total", total).getString());
+   }
+
    public static void renderFPSChar(Minecraft mc, GuiGraphics graphics) {
       if (!mc.options.renderDebug && !mc.options.renderFpsChart) {
          Font font = mc.font;
@@ -51,7 +67,21 @@ public class DebugOverlayEvent {
          EmbyConfig.FPSDisplaySystemMode systemMode = (EmbyConfig.FPSDisplaySystemMode)EmbyConfig.fpsDisplaySystemMode.get();
          if (!mode.off() || !systemMode.off()) {
             DISPLAY.release();
-            switch (mode) {
+            boolean generating = !mode.off() && FrameGeneration.active();
+            if (generating) {
+               // frame generation: these three take the place of the usual counters, which only see rendered frames
+               int total = FrameGeneration.shownPerSecond();
+               int real = FrameGeneration.renderedPerSecond();
+               DISPLAY.append(ChatFormatting.AQUA)
+                       .add(Component.translatable("embeddium.options.frame_generation.total", total))
+                       .add(ChatFormatting.RESET);
+               DISPLAY.append(EmbyTools.colorByLow(real))
+                       .add(Component.translatable("embeddium.options.frame_generation.real", real))
+                       .add(ChatFormatting.RESET);
+               DISPLAY.append(ChatFormatting.GRAY)
+                       .add(Component.translatable("embeddium.options.frame_generation.generated", total - real))
+                       .add(ChatFormatting.RESET);
+            } else switch (mode) {
                case SIMPLE:
                   DISPLAY.append(calculateFPS$getColor(mc)).add(fix(fps)).add(" ").add(MSG_FPS.getString()).add(ChatFormatting.RESET);
                   break;

@@ -1,4 +1,12 @@
 {
+  "embeddium.options.frame_generation.total": "Total %s FPS",
+  "embeddium.options.frame_generation.real": "Real %s",
+  "embeddium.options.frame_generation.generated": "Generated %s",
+  "embeddium.options.frame_generation.debug.real": "Real frames: %s FPS",
+  "embeddium.options.frame_generation.debug.generated": "Generated frames: %s FPS",
+  "embeddium.options.frame_generation.debug.total": "Total frames: %s FPS",
+  "embeddium.options.frame_generation.name": "Frame generation",
+  "embeddium.options.frame_generation.tooltip": "Shows made-up frames between real ones for smoother motion. Without VSync the counter shows every frame, but the screen cannot show more than its refresh rate; with VSync generation stops at that rate. Does not make the controls faster (adds about one frame of delay); fast objects may leave trails.",
   "embeddium.options.render_scale.name": "3D render scale",
   "embeddium.options.render_scale.tooltip": "Draws the world smaller and enlarges it; the interface stays sharp. 67% is less than half the pixels: much more FPS with shaders, a softer picture. 100% is off. Not with Fabulous graphics.",
   "embeddium.options.coarse_shading.name": "Coarse shading at screen edges",

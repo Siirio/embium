@@ -341,6 +341,16 @@ public class SodiumGameOptionPages {
                                 opts -> opts.performance.renderScalePercent)
                         .setImpact(OptionImpact.HIGH)
                         .build())
+                .add(OptionImpl.createBuilder(int.class, sodiumOpts)
+                        .setName(Component.translatable("embeddium.options.frame_generation.name"))
+                        .setTooltip(Component.translatable("embeddium.options.frame_generation.tooltip"))
+                        .setControl(o -> new SliderControl(o, 1, 8, 1,
+                                v -> v == 1 ? Component.translatable("options.off") : Component.literal(v + "x")))
+                        .setBinding((opts, value) -> opts.performance.frameGeneration = value,
+                                opts -> opts.performance.frameGeneration)
+                        .setImpact(OptionImpact.MEDIUM)
+                        .setEnabledPredicate(me.jellysquid.mods.sodium.client.render.FrameGeneration::supported)
+                        .build())
                 .add(OptionImpl.createBuilder(boolean.class, sodiumOpts)
                         .setName(Component.translatable("embeddium.options.coarse_shading.name"))
                         .setTooltip(Component.translatable("embeddium.options.coarse_shading.tooltip"))

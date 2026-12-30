@@ -17,6 +17,7 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 import java.lang.management.ManagementFactory;
 import java.util.ArrayList;
 
+import me.jellysquid.mods.sodium.client.render.FrameGeneration;
 import static me.jellysquid.mods.sodium.client.SodiumClientMod.MODNAME;
 
 @Mixin(DebugScreenOverlay.class)
@@ -36,6 +37,10 @@ public abstract class DebugHudMixin {
 
         if (renderer != null) {
             strings.addAll(renderer.getDebugStrings());
+        }
+
+        if (FrameGeneration.presentedPerFrame() > 1) {
+            strings.add("Frame generation: %dx".formatted(FrameGeneration.presentedPerFrame()));
         }
 
         for (int i = 0; i < strings.size(); i++) {

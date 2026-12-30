@@ -1,4 +1,12 @@
 {
+  "embeddium.options.frame_generation.total": "Всего %s FPS",
+  "embeddium.options.frame_generation.real": "Настоящие %s",
+  "embeddium.options.frame_generation.generated": "Дорисованные %s",
+  "embeddium.options.frame_generation.debug.real": "Настоящие кадры: %s FPS",
+  "embeddium.options.frame_generation.debug.generated": "Дорисованные кадры: %s FPS",
+  "embeddium.options.frame_generation.debug.total": "Всего кадров: %s FPS",
+  "embeddium.options.frame_generation.name": "Генерация кадров",
+  "embeddium.options.frame_generation.tooltip": "Между настоящими кадрами показывает дорисованные, движение плавнее. Без вертикальной синхронизации счётчик показывает все кадры, но экран не покажет больше своей частоты; с ней генерация останавливается на этой частоте. Управление быстрее не становится (добавляет около кадра задержки), за быстрыми объектами возможны шлейфы.",
   "embeddium.options.render_scale.name": "Масштаб рендера 3D",
   "embeddium.options.render_scale.tooltip": "Мир рисуется меньше и растягивается, интерфейс остаётся чётким. 67% — меньше половины пикселей: заметно больше FPS с шейдерами, картинка мягче. 100% — выключено. Не работает с графикой «Потрясающая».",
   "embeddium.options.coarse_shading.name": "Грубое затенение по краям",
