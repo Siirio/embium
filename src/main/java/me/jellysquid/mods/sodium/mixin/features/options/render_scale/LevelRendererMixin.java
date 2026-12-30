@@ -12,13 +12,13 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** See {@link FrameGeneration#worldProjection}. */
+/** See {@link FrameGeneration#worldMatrices}. */
 @Mixin(LevelRenderer.class)
 public abstract class LevelRendererMixin {
     @Inject(method = "renderLevel", at = @At("HEAD"))
     private void embeddium$projection(PoseStack poseStack, float partialTick, long finishNanoTime, boolean renderBlockOutline,
                                       Camera camera, GameRenderer gameRenderer, LightTexture lightTexture, Matrix4f projection,
                                       CallbackInfo ci) {
-        FrameGeneration.worldProjection(projection);
+        FrameGeneration.worldMatrices(projection, poseStack.last().pose());
     }
 }
