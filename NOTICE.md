@@ -26,6 +26,7 @@ credits of those projects to Asek3 and NanoLive. Embium keeps the license of the
 | 2026-12-12 | Own repository, on top of the history of Emberbium (before: a folder of Sleepium Continued) |
 | 2026-12-30 | Frame generation: in-between frames made by block matching in OpenGL shaders (`client/render/FrameGeneration`), 4x by default, with counters for real and generated frames |
 | 2026-12-30 | Frame generation: motion from the depth buffer and the camera matrices, block matching only where they do not fit; the world is captured before the hand |
+| 2026-12-30 | Frame generation: the frame rate limit covers real and generated frames together, and spaces them |
 | 2026-12-30 | Sleepium Continued is now required on the client |
 | 2026-12-19 | With the camera, frustum and culling inputs unchanged, the last walk of visible sections is replayed to the same visitor instead of walking again (`WalkReplay`); Hi-Z draws patches for a shader program with tessellation |
 

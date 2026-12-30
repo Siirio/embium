@@ -14,6 +14,7 @@ import org.lwjgl.opengl.GL20C;
 import org.lwjgl.opengl.GL30C;
 
 import java.nio.ByteBuffer;
+import java.util.concurrent.locks.LockSupport;
 
 /**
  * Shows frames made between the previous and the current one. Just before the current frame goes to the window, N-1
@@ -29,6 +30,9 @@ import java.nio.ByteBuffer;
 public final class FrameGeneration {
     /** one motion vector per this many pixels in each direction */
     private static final int BLOCK = 8;
+    /** the value of the frame rate slider that means no limit */
+    private static final int UNLIMITED_FPS = 260;
+    private static final int MIN_RENDERED_FPS = 30;
 
     /**
      * Where a pixel of the current frame was in the previous one, for something that stands still in the world.
@@ -215,6 +219,8 @@ public final class FrameGeneration {
     private static int captured;
     private static boolean fresh;
     private static long lastFrame;
+    /** when the rendered frame of this cycle may be shown, for the frame rate limit */
+    private static long due;
     private static float frameSeconds;
     private static int presentedPerFrame = 1;
     private static long countingSince;
@@ -328,6 +334,10 @@ public final class FrameGeneration {
         if (Minecraft.ON_OSX || client.options.enableVsync().get()) {
             count = Math.min(chosen, Math.max(1, (int) (frameSeconds * window.getRefreshRate() + 0.25f)));
         }
+        // the frame rate limit covers the generated frames too, and leaves at least MIN_RENDERED_FPS real ones
+        int limit = window.getFramerateLimit();
+        boolean limited = limit < UNLIMITED_FPS;
+        if (limited) count = Math.min(count, Math.max(1, limit / MIN_RENDERED_FPS));
         if (captured < 2 || count < 2) {
             presentedPerFrame = 1;
             countShown(now, 1);
@@ -337,6 +347,14 @@ public final class FrameGeneration {
         if (target.width != width || target.height != height) return;
         presentedPerFrame = count;
         countShown(now, count);
+
+        // the time left until the limit allows the rendered frame is spread between the frames, so they come evenly
+        long slack = 0;
+        if (limited) {
+            long budget = count * 1_000_000_000L / limit;
+            slack = Math.max(0, Math.min(budget, due + budget - now));
+            due = now + slack;
+        }
 
         int unit = GlStateManager._getActiveTexture();
         RenderSystem.disableDepthTest();
@@ -363,6 +381,7 @@ public final class FrameGeneration {
         for (int i = 1; i < count; i++) {
             GL20C.glUniform1f(timeUniform, (float) i / count);
             GL20C.glDrawArrays(GL20C.GL_TRIANGLES, 0, 3);
+            waitUntil(now + slack * i / count);
             GLFW.glfwSwapBuffers(window.getWindow());
         }
 
@@ -374,6 +393,14 @@ public final class FrameGeneration {
         RenderSystem.enableCull();
         RenderSystem.depthMask(true);
         RenderSystem.enableDepthTest();
+        if (limited) waitUntil(due);
+    }
+
+    /** sleeps: vanilla's timer thread keeps the sleep precise to about a millisecond */
+    private static void waitUntil(long time) {
+        for (long left = time - System.nanoTime(); left > 0 && !Thread.currentThread().isInterrupted(); left = time - System.nanoTime()) {
+            LockSupport.parkNanos(left);
+        }
     }
 
     private static void findMotion() {
